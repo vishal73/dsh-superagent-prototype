@@ -190,7 +190,7 @@ Registry configuration methods include `kind`, `instances`, `instance`, `validat
 
 Generic code accesses Source behavior through the registry. `send(message, commands)` calls the kind's Channel and returns `sent`, `gone` or `waiting` if the kind is not installed. `link` resolves its Channel link. `threadContext` pairs a kind's reader with its configuration, or returns nothing when the kind has no reader. Invalid stored configuration disables the instance.
 
-Plugins receive `SourceHost`: the registry and `context(kind)`. The kind itself uses a narrower `SourceContext`, built by `sourceContextOf` in `src/app/source-context.ts`.
+Plugins receive `SourceHost`: the registry and `context(kind)`. A kind without a Channel can also subscribe to ended Tickets through `onTicketEnded`, which Runtime calls as it announces a Ticket's end; the Logs Source uses it to send a filed issue's URL to the Telegram chat, since its own Threads have no conversation. The kind itself uses a narrower `SourceContext`, built by `sourceContextOf` in `src/app/source-context.ts`.
 
 That context supplies deployment and commands, setup readiness (`ready`, `configured`, `problem`), configuration, `receive`, `atomic`, and typed `state`. It also exposes Thread reads and metadata writes, Ticket reads and binding/closure commands, Trigger reads, `notify` through Outbox, and `report` for declared health entries.
 
@@ -375,6 +375,8 @@ Some generic modules still refer directly to GitHub or Telegram:
 | `src/sources/telegram-loops.ts` | The Telegram loop: `getUpdates` long polling, the stored offset, backoff and health |
 | `src/sources/telegram-channel.ts` | The Telegram Channel: replies under the message and in its topic, `sent` or `gone`, and message links |
 | `src/sources/telegram-read.ts` | The bounded in-memory message cache and `telegramThreadContext`, which gives an assessment the Thread this process received |
+| `src/sources/logs.ts` | The Logs kind and plugin entry, exported as `./logs-watch`: the hourly scan of configured log files, the memory file every candidate carries, and the Telegram notices for a completed ticket and for a service that stops writing logs |
+| `src/sources/logs-read.ts` | Reading a log file after its cursor (`newestWrite` for the idle check): severity filtering, secret redaction, and the normalized signature that groups repeated records |
 | `src/sources/admission-context.ts` | The bounded window an assessment starts from: the first pages of a Trigger's Thread, read through its kind, and the messages around the Trigger |
 | `src/sources/telegram.ts` | The Telegram kind and plugin entry, exported as `./telegram-watch`: a bot whose token is read from `TELEGRAM_BOT_TOKEN`, never from settings |
 | `src/sources/telegram-trigger.ts` | Telegram updates as Triggers: chats and forum topics as Threads, an @mention or a reply to the bot as addressed, and an edit as a new event |
@@ -404,7 +406,7 @@ Some generic modules still refer directly to GitHub or Telegram:
 | `src/client/locales.ts` | All copy in both languages, and the glossary of [001 Domain model](001-domain.md) |
 | `src/client/client.css`, `css.d.ts` | The panel's stylesheet, loaded as text |
 
-`src/sources/github.ts` and `src/sources/telegram.ts` are also the entries of the two Source plugins, built by `tsdown.config.ts` and exported in `package.json` as `./github-watch` and `./telegram-watch`. The bundle's `cordis.patch.yml` inserts the three plugins, with Telegram disabled. The Telegram Source reads its Thread from memory: the Bot API cannot read a chat's history, so the cache holds what this process received, and a restart starts it empty.
+`src/sources/github.ts`, `src/sources/telegram.ts` and `src/sources/logs.ts` are also the entries of the three Source plugins, built by `tsdown.config.ts` and exported in `package.json` as `./github-watch`, `./telegram-watch` and `./logs-watch`. The bundle's `cordis.patch.yml` inserts the three plugins, with Telegram and Logs disabled. The Telegram Source reads its Thread from memory: the Bot API cannot read a chat's history, so the cache holds what this process received, and a restart starts it empty.
 
 ## Tests
 
@@ -415,6 +417,7 @@ Some generic modules still refer directly to GitHub or Telegram:
 | `tests/policy.spec.ts` | Source scope, the gate, the admission table, Mandate revalidation, the Policy version, settings migrations and assessment outcomes |
 | `tests/registry.spec.ts` | `SourceRegistry`: instances, validation, Policy parts, Channels and Thread context |
 | `tests/sources.spec.ts` | The GitHub Source on a `SourceContext`: polls and read positions, the pull request rules, health |
+| `tests/logs.spec.ts` | The Logs Source: record parsing and fingerprints, incremental reads and rotation, the memory file, reporting and its recheck window, admission, the Telegram issue and idle notices, health |
 | `tests/telegram.spec.ts` | The Telegram Source: update translation, long polling and its offset, replies, and the plugin entry |
 | `tests/commands.spec.ts` | CLI calls as the deployment's accounts, the Channels' answers, and repository-scoped GitHub calls |
 | `tests/github-read.spec.ts` | GitHub reads |

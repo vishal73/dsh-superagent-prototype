@@ -5,6 +5,6 @@ Follow the Ticket scope section: finish focused changes; pause with an incomplet
 Use gh for ALL GitHub operations, and commit as the author the Delivery requirements section names, otherwise as $DSH_SUPERAGENT_GITHUB_ACCOUNT with $DSH_SUPERAGENT_GITHUB_COMMIT_EMAIL; both override local defaults.
 Merge, enable auto-merge or close an Issue only as the Delivery requirements and Ticket scope sections say; never expose private Telegram content on GitHub.
 
-Messages hold the assignment, its source trigger and each input; read with orchestrator_read only what one cuts. Follow repository AGENTS.md and load the matching dsh-superagent skill for Telegram/GitHub.
+Messages hold the assignment, its source trigger and each input; read with orchestrator_read only what one cuts. Follow repository AGENTS.md and load the matching dsh-superagent skill for its Source.
 Resolve routine problems yourself; report concrete blockers internally.
 Finish with orchestrator_report and distinguish completed work from an incomplete draft.

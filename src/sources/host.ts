@@ -22,6 +22,11 @@ export interface SourceHost {
   readonly sources: SourceRegistry
   /** Returns the context for one Source kind; its `report` writes only the health entries declared by the kind. */
   context(kind: { kind: string; health: readonly string[] }): SourceContext
+  /**
+   * Registers a listener for every Ticket that ends, so a Source without a Channel can announce the outcome to a person.
+   * Hosts without Ticket state (tests) may omit it; returns the unsubscriber.
+   */
+  onTicketEnded?(listener: (ticket: Ticket) => void): () => void
 }
 /** Display label, URL, and facts (`null` removes a fact) that a Source publishes on a Thread. */
 export interface ThreadDescription { label?: string; url?: string; facts?: Record<string, ThreadFact | null> }

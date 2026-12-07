@@ -108,6 +108,17 @@ phone.
 - **GitHub source**: watches `vishal73/product-finder-v2` notifications of
   `@vis-yadav`; the agent comments, commits and opens pull requests as
   `vis-yadav`, so a mention of that account is what starts work.
+- **Logs source** (optional, off by default): once an hour it tails the service
+  log files the Logs settings name, groups warnings and errors by signature,
+  and treats a signature that repeats at least `repeatThreshold` times since
+  its last report as an inferred candidate, so an error that appears once an
+  hour accumulates too. A worker for that candidate loads the `diagnose` skill,
+  proves the root cause, files a GitHub issue with reproduction and
+  verification steps, and appends durable facts to the memory file. It runs
+  work only with accept mode `auto` and the Logs row of the admission table set
+  to *inferred*. It tells you on Telegram when a diagnosis files its issue, and
+  when a service writes no log line for 30 minutes, with one more message when
+  it recovers.
 - **Flow**: Trigger → Eval → Ticket → worker Session + ticket directory → reply
   or pull request. Accepted work is acknowledged once, worked silently, and
   reported when a result, question or blocker exists.
@@ -121,7 +132,7 @@ phone.
   ticket store.
 - **Panel**: Overview, Source, Trigger, Eval, Execution, Settings — retry, stop,
   pause, dropped replies, decisions, prompt history.
-- **Skills**: built-ins `github`, `telegram`, `desktop`, `browser`; team skill
+- **Skills**: built-ins `github`, `telegram`, `desktop`, `browser`, `logs`; team skill
   `codex-on-windows`, which maps Codex model requests to the `openai-codex`
   provider and points at the `codex` tool and its CLI wrapper.
 - **Codex plugin**: `plugins/dsh-plugin-codex` mounts a `codex` tool that
@@ -237,6 +248,67 @@ Behaviour to remember:
   adopt Sessions that are already active, so a mount or config change needs a new
   Session.
 - The `playwright` skill stays available and is independent of these tools.
+
+## Logs watcher
+
+The Logs Source is a third Source plugin, mounted by the bundle but disabled
+like Telegram. It reads local files, so it runs on the host that writes them.
+
+1. Enable the plugin row in the profile's `cordis.patch.yml`:
+
+   ```yaml
+   - id: dsh-superagent-logs
+     disabled: false
+   ```
+
+   Rebuild and restart after a bundle update; the row only exists once the new
+   bundle is installed.
+2. Open **Settings → Sources → Logs** and fill in:
+   - **Log files**: one row per service. The service name separates
+     signatures. The path is a file or a directory of rotating logs; a
+     directory reads its `.log`, `.jsonl` and `.ndjson` files. JSON is pino,
+     one object per line; text matches the configured regular expression.
+   - **Memory file**: absolute path, empty for
+     `<stateDir>/logs-memory.md`. The first scan writes a template. It records
+     the service scope, where the logs are, the database, how to reproduce and
+     what earlier runs discovered; the agent appends to it.
+     [examples/logs-memory.scraperv3.md](examples/logs-memory.scraperv3.md) is
+     the ScraperV3 example; copy it to the path and replace `<runtime>` and
+     `<port>`.
+   - **Issue repository**: `owner/name`; empty uses the deployment repository.
+3. In **Settings → Eval**, add a rule that covers log triage, set the accept
+   mode to `auto`, and set the Logs row of the admission table to *inferred*.
+   An inferred candidate is only executed in `auto` mode with an enabled rule
+   that its assessment matches.
+4. Set the Telegram Source's **Chat for questions** to the chat that should get
+   notices, for example your direct chat with the bot, whose ID is your user ID.
+   The Logs Source sends its notices there: it has no conversation of its own.
+   Without it the Source still scans, but tells nobody.
+5. Check the Source page after the first scan: it shows the records read, the
+   repeated signatures and how many tickets were opened. `repeatThreshold`
+   (default 3), `recheckHours` (default 72) and `maxReportsPerRun` (default 3)
+   bound reporting, so one persistent error files one issue per window.
+
+Two Telegram notices do not wait for a ticket:
+
+- **Issue filed**: when a Logs ticket completes, its worker's summary starts
+  with the issue URL, and the Source sends that URL and the signature to the
+  Telegram chat. This is the Source's own notice, so it does not depend on the
+  main Session replying.
+- **Service silent**: between scans the Source stats the newest log file every
+  minute. A service that has written no line for `idleMinutes` (default 30)
+  sends one notice, and one more when it writes again. A quiet service with no
+  traffic counts as idle, so set `idleMinutes` to `0` if that is too noisy for
+  you.
+
+The deployment currently runs accept mode `observe`, so log candidates are
+recorded but not executed. Switch to `auto` only when the rule and the allowed
+explicit work are where they should be, because `auto` also executes inferred
+candidates from the other Sources.
+
+The worker's issue must carry the fingerprint marker
+`<!-- dsh-superagent-logs:<fingerprint> -->`; the `dsh-superagent-logs` skill
+tells it to search for that marker before opening another issue.
 
 ## Change behaviour without code
 

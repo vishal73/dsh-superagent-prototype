@@ -80,6 +80,8 @@ export class Runtime extends Service implements SourceHost {
   private stopping?: Promise<void>
   private readonly sourceDeps: SourceContextDeps
   private readonly toolHost: MainToolsHost & ExecutorToolsHost
+  /** Source plugins that want to hear about ended Tickets, such as a Source without a Channel that notifies a person. */
+  private readonly endedListeners = new Set<(ticket: Ticket) => void>()
   /** Non-zero while a main-Session tool is executing an Engine command, suppressing self-triggered domain event notices. */
   private quiet = 0
   constructor(ctx: Context, readonly machine: Machine, private readonly restartRuntime: () => void) {
@@ -151,6 +153,11 @@ export class Runtime extends Service implements SourceHost {
           if (ended && setup.configured()) {
             const request = store.triggers.get(ended.origin.triggerId)?.text ?? ''
             for (const message of pullEndNotices(ended, request, setup.deployment.repository)) outbox.send(message)
+            // A Source without a Channel learns the outcome here, so it can tell a person where its own messages cannot go.
+            for (const listener of this.endedListeners) {
+              try { listener(ended) }
+              catch (error) { ctx.logger.warn('dsh-superagent: a Source ticket-ended listener failed: %s', String(error)) }
+            }
           }
         } })
       // Update the `evals` health entry on every pass if an evaluation failed as unavailable within the last hour.
@@ -176,6 +183,11 @@ export class Runtime extends Service implements SourceHost {
   /** Aborted when dsh-superagent stops or loses its state directory lock, cancelling running reads and subprocesses. */
   get lifetime(): AbortSignal { return this.stopped.signal }
   context(kind: { kind: string; health: readonly string[] }): SourceContext { return sourceContextOf(this.sourceDeps, kind) }
+  /** Registers a listener for ended Tickets; a listener that throws is logged and does not fail the command that ended one. */
+  onTicketEnded(listener: (ticket: Ticket) => void): () => void {
+    this.endedListeners.add(listener)
+    return () => { this.endedListeners.delete(listener) }
+  }
   /**
    * Starts a fresh conversation: the next mount reads a new master Session id, so the person's next message reaches a new
    * Session with the current model and an empty history. The restart waits briefly for the caller's reply to be queued.

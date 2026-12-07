@@ -11,8 +11,9 @@ export const workerPrompt = promptFile('worker')
 export const guides: Readonly<Record<string, string>> = Object.fromEntries(['subscriptions', 'replies', 'dispatch', 'work']
   .map(name => [name, promptFile(name)]))
 /** Bundled Source skills registered by dsh-superagent; a team may override their text. */
-export const sourceSkills: Readonly<Record<'telegram' | 'github' | 'desktop' | 'browser', string>> = { telegram: bundledSkills.telegram.content,
-  github: bundledSkills.github.content, desktop: bundledSkills.desktop.content, browser: bundledSkills.browser.content }
+export const sourceSkills: Readonly<Record<'telegram' | 'github' | 'desktop' | 'browser' | 'logs', string>> = { telegram: bundledSkills.telegram.content,
+  github: bundledSkills.github.content, desktop: bundledSkills.desktop.content, browser: bundledSkills.browser.content,
+  logs: bundledSkills.logs.content }
 export const cliNotes = promptFile('cli')
 /** Default text for the team-editable prompt sections (communication, ticket scope, and PR delivery). */
 export const teamDefaults = {

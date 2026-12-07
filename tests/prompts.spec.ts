@@ -104,7 +104,7 @@ it('rejects unknown keys, built-in skill names and oversized configuration befor
     const prompts = promptsOf(store)
     expect(() => prompts.save({ ...defaultPrompts(), shared: 'x' }, 0, 'panel')).toThrow()
     expect(() => prompts.save({ communication: '', scope: '' }, 0, 'panel')).toThrow()
-    for (const name of ['github', 'telegram']) expect(() => prompts.save({ ...defaultPrompts(), skills: { [name]: 'mine' } }, 0, 'panel')).toThrow('built-in skill')
+    for (const name of ['github', 'telegram', 'logs']) expect(() => prompts.save({ ...defaultPrompts(), skills: { [name]: 'mine' } }, 0, 'panel')).toThrow('built-in skill')
     expect(() => prompts.save({ ...defaultPrompts(), skills: { 'Bad Name': 'x' } }, 0, 'panel')).toThrow()
     expect(() => promptsOf(store, 1000).save(defaultPrompts(), 0, 'panel')).toThrow('exceeds')
     expect(prompts.current().revision).toBe(0)
@@ -121,18 +121,19 @@ it('lists a ticket\'s execution environment in its prompt, and says setup is inc
   })
 })
 
-it('registers the built-in skills, Telegram, GitHub, the desktop and the browser, before the team skills', () => {
+it('registers the built-in skills, Telegram, GitHub, the desktop, the browser and the logs, before the team skills', () => {
   withStore(store => {
     const config = { ...defaultPrompts(), skills: { release: 'Tag releases.' } }
     const skills = promptsOf(store).skills(config)
-    expect(skills.map(([name]) => name)).toEqual(['telegram', 'github', 'desktop', 'browser', 'release'])
+    expect(skills.map(([name]) => name)).toEqual(['telegram', 'github', 'desktop', 'browser', 'logs', 'release'])
     expect(skills[0]![1]).toContain('## CLI usage')
     expect(skills[1]![1]).toContain('## CLI usage')
     expect(skills[2]![1]).toContain('agent-desktop')
     expect(skills[3]![1]).toContain('agent-browser')
-    expect(skills[4]![1]).toBe('Tag releases.')
+    expect(skills[4]![1]).toContain('diagnose')
+    expect(skills[5]![1]).toBe('Tag releases.')
     expect(new Prompts(store, () => 100000, variables).skills(config).map(([name]) => name))
-      .toEqual(['telegram', 'github', 'desktop', 'browser', 'release'])
+      .toEqual(['telegram', 'github', 'desktop', 'browser', 'logs', 'release'])
   })
 })
 

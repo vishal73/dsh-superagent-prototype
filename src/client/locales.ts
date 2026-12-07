@@ -457,6 +457,7 @@ const TEXT = {
   'promptPart.skill/desktop': ['桌面技能', 'Desktop skill'],
   'promptPart.skill/browser': ['浏览器技能', 'Browser skill'],
   'promptPart.skill/github': ['GitHub 技能', 'GitHub skill'],
+  'promptPart.skill/logs': ['日志技能', 'Logs skill'],
   'promptPart.runtime/environment': ['执行环境', 'Execution environment'],
   promptViewEdit: ['编辑', 'Edit'],
   promptViewFull: ['完整提示词', 'Full prompt'],

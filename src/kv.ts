@@ -6,6 +6,7 @@ import type { PromptVersion } from './app/prompts.ts'
 import type { SettingsVersion } from './app/store.ts'
 import type { SettingsSave } from './policy.ts'
 import type { Retry } from './sources/github.ts'
+import type { LogCursor, LogFinding } from './sources/logs-read.ts'
 
 /** Key of a KV record whose value has type `V`; a plain string represents an untyped key. */
 export type Key<V> = string & { readonly __value?: V }
@@ -52,4 +53,9 @@ export const KV = {
     backlog: record<{ checkedAt?: string; offered: number[] }>('github-backlog-offers') },
   /** Telegram Source: the `update_id` after which `getUpdates` continues, so a restart does not replay stored updates. */
   telegram: { offset: record<number>('telegram-offset') },
+  /** Logs Source: how far each configured file (`<service>|<path>`) was read, what each signature has done so far, and
+   * when each service last wrote a log line (with the notice sent while it stayed silent). */
+  logs: { cursor: family<Record<string, LogCursor>, [source: string]>('logs-cursor:'),
+    findings: record<Record<string, LogFinding>>('logs-findings'),
+    activity: record<Record<string, { last: string; notifiedAt?: string }>>('logs-activity') },
 }
