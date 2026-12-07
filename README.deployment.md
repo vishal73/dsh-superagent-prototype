@@ -10,6 +10,7 @@ it.
 | Development checkout | `/Users/vishal/gitcode/dsh-superagent-prototype` (Mac), tip of `main` |
 | Runtime deployment | `C:\Users\visha\gitcode\dsh-superagent-prototype` (Windows), the same commit, rebuilt there |
 | DeepSeek Harness profile | `superagent` (`dsh --profile superagent --no-open`) |
+| Harness runtime | dsh **0.2.3-alpha.4**, installed globally under Node v24.22.0 (`…\fnm\node-versions\v24.22.0\installation\node_modules\@deepseek-ai\dsh`). Computer Use needs the 0.2.3-alpha line; the previous 0.2.2-rc.1 install was replaced ([Computer Use](#computer-use)) |
 | Panel / API | `http://127.0.0.1:3082` — reachable from the Mac through the SSH tunnel `127.0.0.1:3082 → Windows 3082`; open the token URL printed in the log. On the tailnet it is `http://vishal.taile57eb7.ts.net:3082/` through `tailscale serve` (see [Tailnet access](#tailnet-access-for-mobile)) |
 | State directory | `C:\Users\visha\.dsh\state\superagent` — `orchestrator.sqlite`, `work/`, `worker-bin/`, `worker-gitconfig` |
 | Launcher | `C:\Users\visha\.dsh\run-superagent.cmd` (reads `TELEGRAM_BOT_TOKEN` from `C:\Users\visha\.hermes\.env`; exports `DSH_SUPERAGENT_TRUSTED_HOSTS`; runs headless with `--no-open --trusted-host vishal.taile57eb7.ts.net` and stdin from `NUL`) |
@@ -137,7 +138,61 @@ phone.
   CLI 0.130) and `--sandbox danger-full-access` — the `codex-on-windows` team
   skill and wrapper encode this. Prefer the native provider; an older CLI can
   answer `model_not_found` for these models.
-- **Not available**: group chats, desktop GUI automation, automatic merging.
+- **Not available**: group chats, automatic merging; desktop GUI automation is
+  registered but cannot run on this headless host (see [Computer Use](#computer-use)).
+
+## Computer Use
+
+The profile mounts `@deepseek-ai/dsh-cua-bundle` **0.2.3-alpha.4**, enabled by its
+entry in `dsh.profile.bundles` in
+`C:\Users\visha\.dsh\profiles\superagent\package.json`. The composed tree adds
+`cua-provider-registry` (`@deepseek-ai/dsh-computer-use`), `cua-windows`
+(`@deepseek-ai/dsh-cua-windows`, gated to `process.platform === 'win32'`),
+`cua-macos` (gated to darwin) and `ui-cua` (`@deepseek-ai/dsh-cua`, the permission
+page). Sessions receive `cua_run_code`; PTC sessions get the raw `cua` binding
+through `run_code`.
+
+Only the 0.2.3-alpha line ships a Windows provider — `dsh-cua-bundle` 0.2.2-*
+carries a macOS provider only — and `dsh-cua-windows` pins `dsh-agent`/`dsh-tools`
+at its own exact version. That is why the runtime is 0.2.3-alpha.4 and why the
+computer-use packages cannot be mixed into a 0.2.2 profile.
+
+The native helper is `dsh-cua-windows.exe` under
+`…\profiles\superagent\node_modules\@deepseek-ai\dsh-cua-windows\native\bin\win-x64`.
+It ships prebuilt, so no compiler is needed.
+
+**It cannot drive this host yet.** The helper fails to bind in the service
+session, reproducibly (twice in one session):
+
+```
+Error: code run failed (exception): ToolCallError: NATIVE_IO: Writing a helper
+request failed at bindingFailure (…/dsh-cua/lib/bridge.js)
+```
+
+`qwinsta` shows `services` (session 0, disconnected) and `console` (session 1,
+connected, no user), and the scheduled task runs in session 0. Computer Use
+operates a logged-in desktop, so registering the tool is as far as a headless
+start gets. Expect the same result from any service-session start. Re-checked
+2026-12-07 after the move to the global 0.2.3-alpha.4 install: identical error,
+with the helper paths under the global install.
+
+To retest when a person is logged in at the console:
+
+```powershell
+schtasks /End /TN DSH-Superagent                  # free the port and state lock
+dsh --profile superagent --no-open
+```
+
+Then ask a session to run `cua_run_code` with
+`console.log(JSON.stringify(await cua.getCapabilities()))`. Capabilities report
+`permissions.accessibility`, `permissions.screenRecording` and `sessionLocked`;
+grant the helper Accessibility and Screen Recording from the Computer Use
+permission page in Settings. Stop that instance and `schtasks /Run /TN
+DSH-Superagent` to return the agent to session 0.
+
+Rollback: restore `package.json`, `cordis.patch.yml`, `pnpm-lock.yaml` and
+`run-superagent.cmd` from `C:\Users\visha\.dsh\cua-upgrade-backup-20261207`, then
+restart. That returns the profile to the previous runtime.
 
 ## Change behaviour without code
 
@@ -255,8 +310,22 @@ list before calling the deploy good.
   before relying on the helper for sync/run.
 - The Telegram bot cannot message itself: an end-to-end Telegram test needs a
   human account to send the message.
-- The Windows host is headless: Codex GUI apps and desktop skills are
-  unavailable; use the CLI and native tools.
+- The Windows host is headless: Codex GUI apps, desktop skills and Computer Use's
+  native helper are unavailable; use the CLI and native tools. See
+  [Computer Use](#computer-use).
+- The runtime is an alpha (0.2.3-alpha.4) while the bundle under test was built
+  against dsh 0.2.2 and cordis 4.0.5. Health, both Sources and one live session
+  pass, but attribute a behaviour change to the runtime before the bundle. Restore
+  `C:\Users\visha\.dsh\cua-upgrade-backup-20261207` to fall back.
+- Starting a host that does not match the profile's installed packages logs
+  `disabling profile plugin row …` for `llm`, `storage-domain` and `cua-*`, and the
+  agent runs without those rows. Restart with the matching dsh instead of granting
+  an exact-version exemption.
+- The runtime satisfies dsh's `engines` only loosely: 0.2.3-alpha.4 asks for Node
+  `^24.22.3 || >=26.13.1` while the launcher's fnm build is v24.22.0, so npm prints
+  `EBADENGINE` at install. The host starts and passes health on v24.22.0; install
+  Node 24.22.3 or newer in fnm and update the launcher `PATH` if a runtime error
+  ever points at Node.
 
 ## Further reading
 
