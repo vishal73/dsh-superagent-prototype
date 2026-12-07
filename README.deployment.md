@@ -42,14 +42,16 @@ schtasks /End /TN DSH-Superagent
 Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
   Where-Object { $_.CommandLine -like '*--profile superagent*' } |
   ForEach-Object { taskkill /F /T /PID $_.ProcessId }
-while (Get-NetTCPConnection -LocalPort 3082 -State Listen -ErrorAction SilentlyContinue) { Start-Sleep 1 }
+while (Get-NetTCPConnection -LocalPort 3082 -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -eq '127.0.0.1' }) { Start-Sleep 1 }
 Remove-Item C:\Users\visha\.dsh\state\superagent.lock -ErrorAction SilentlyContinue
 schtasks /Run /TN DSH-Superagent
-while (-not (Get-NetTCPConnection -LocalPort 3082 -State Listen -ErrorAction SilentlyContinue)) { Start-Sleep 1 }
+while (-not (Get-NetTCPConnection -LocalPort 3082 -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -eq '127.0.0.1' })) { Start-Sleep 1 }
 ```
 
-The first loop waits for the old host, the second for the new one. A fresh start
-takes about 30-45 s. Do not start while a host still listens, and do not start
+The first loop waits for the old host, the second for the new one; both look at the
+loopback listener only, because `tailscale serve` also listens on 3082 for the
+tailnet name. A fresh start takes about 30-45 s. Do not start while a host still
+listens, and do not start
 inside the 30 s window when the previous run left a stale
 `C:\Users\visha\.dsh\state\superagent.lock`: a start that loses the lock still
 serves the panel, but neither Source mounts and the API answers without an
