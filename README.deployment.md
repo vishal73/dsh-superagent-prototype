@@ -194,6 +194,33 @@ Rollback: restore `package.json`, `cordis.patch.yml`, `pnpm-lock.yaml` and
 `run-superagent.cmd` from `C:\Users\visha\.dsh\cua-upgrade-backup-20261207`, then
 restart. That returns the profile to the previous runtime.
 
+## Browser
+
+The profile mounts `@deepseek-ai/dsh-browser-use` and
+`@deepseek-ai/dsh-experimental-browser-use-chrome-devtools-mcp` **0.2.3-alpha.4**
+from its own `cordis.patch.yml`, because the CUA bundle does not ship them. The
+provider runs Chrome DevTools MCP with `mode: launch` and `headless: true`.
+
+This works on the headless host: the browser is a child of the Host process, not a
+desktop application, so it needs no interactive session — unlike Computer Use.
+`chrome-devtools-mcp@1.9.0` arrives as a dependency of the provider, so no global
+install and no MCP configuration are involved. Upstream discovery found Chrome at
+`C:\Program Files\Google\Chrome\Application\chrome.exe`; set `executablePath` only
+to override that. `mode: attach` with `endpoint` drives an existing browser
+instead.
+
+Verified 2026-12-07: a Session opened `https://example.com`, reported the title
+`Example Domain`, and described the screenshot it received.
+
+Behaviour to remember:
+
+- `browser-use` is an exclusive registry. Mount the pair, never one alone, and do
+  not enable a second browser provider beside it.
+- A Session claims its browser during creation or resume. The provider does not
+  adopt Sessions that are already active, so a mount or config change needs a new
+  Session.
+- The `playwright` skill stays available and is independent of these tools.
+
 ## Change behaviour without code
 
 1. **Settings → Sources / Eval / Execution** — repository, `gh` CLI, chats, DMs,
