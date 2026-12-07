@@ -81,13 +81,13 @@ These wrappers and directories establish defaults, not a security boundary. A wo
 
 ## Merging
 
-Auto-merge is governed by the **Delivery requirements** prompt. The host has no merge-specific decision logic.
+Merging is governed by the **Delivery requirements** prompt. The host has no merge-specific decision logic.
 
-By default, the Executor never enables auto-merge as the agent account: GitHub attributes the merge to whoever enabled it. Delivery requirements must name another account's CLI for merging. Without one, people merge the pull request.
+By default, the Executor merges with the agent account's `gh`, but only after a person approves: GitHub attributes the merge to the agent account. A person approves with an approving review from someone, not a bot or the agent account, who has write access to the repository, or when the person who requested the Ticket explicitly asks for the merge in the Ticket's conversation after it was reported ready.
 
-The default instructions allow auto-merge only for a pull request opened for the Ticket, when it is ready, the required approvals cover the head commit, and additions plus deletions total fewer than 200 lines. Before pushing another revision, the Executor withdraws auto-merge.
+The default instructions allow the merge only for a pull request opened for the Ticket, when it is ready, a person's approval and the required approvals cover the head commit, and additions plus deletions total fewer than 200 lines. The Executor uses auto-merge so required checks must pass first, and withdraws it before pushing another revision. Otherwise people merge the pull request.
 
-Reviews without a body, such as approvals, also arrive as Triggers and can wake an Executor waiting for review. These instructions govern the agent, not GitHub's merge rules. To enforce approvals, require them in branch protection and dismiss stale approvals. Omit the merge CLI or remove the auto-merge paragraph to require manual merging.
+Reviews without a body, such as approvals, also arrive as Triggers and can wake an Executor waiting for review. These instructions govern the agent, not GitHub's merge rules. To enforce approvals, require them in branch protection and dismiss stale approvals. Remove the merge paragraph from Delivery requirements to require manual merging.
 
 ## How a Ticket ends
 

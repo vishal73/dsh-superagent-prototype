@@ -138,7 +138,7 @@ phone.
   CLI 0.130) and `--sandbox danger-full-access` — the `codex-on-windows` team
   skill and wrapper encode this. Prefer the native provider; an older CLI can
   answer `model_not_found` for these models.
-- **Not available**: group chats, automatic merging; desktop GUI automation is
+- **Not available**: group chats, merging without a person's approval; desktop GUI automation is
   registered but cannot run on this headless host (see [Computer Use](#computer-use)).
 
 ## Computer Use

@@ -99,8 +99,7 @@ const RULES: [rule: string, file: string, says: string[], gone?: string[]][] = [
     ['Never merge a PR directly or enable auto-merge other than as the Delivery requirements section says, close issues or expose private Telegram content on GitHub.']],
   ['Reading context changes nothing', 'cli', ['Do not alter remote state, authorization, or configuration while reading.']],
   ['Telegram is read from the Source\'s cache, never through a CLI', 'cli', ['Telegram has no CLI: a worker reads a Trigger\'s cached Thread with orchestrator_read telegram/<trigger-id>/thread, which holds what this process received, not full chat history.']],
-  ['Every GitHub message says an automated agent wrote it', 'team/communication',
-    ['Begin every message posted on GitHub, including comments, review replies and PR descriptions, with this line: This is by an automated agent, not a human.']],
+  ['GitHub messages carry no automated-agent disclosure line', 'team/communication', [], ['this is by an automated agent, not a human']],
   ['Removed rules stay removed', '*', [], ['at most three investigation/implementation rounds', 'continue dispatch until explicitly instructed', 'page-size']],
 ]
 const textOf = (file: string) => file === '*' ? composePrompt(defaultPrompts(), 'orchestrator') + composePrompt(defaultPrompts(), 'worker')
