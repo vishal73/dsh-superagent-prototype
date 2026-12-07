@@ -103,7 +103,11 @@ export function redact(text: string): string {
   return value
 }
 
-/** A pino record as an observation; a record below `min` or without a message names none. */
+/**
+ * A JSON record as an observation; a record below `min` or without a message names none. Pino's `msg` is used, and a
+ * structured record (such as this deployment's product logs) uses its `event`, `outcome` and `reason_code`, so a record
+ * written without `msg` is not lost.
+ */
 function jsonObservation(line: string, min: number, options: ReadOptions): LogObservation | undefined {
   let value: unknown
   try { value = JSON.parse(line) } catch { return undefined }
@@ -113,14 +117,20 @@ function jsonObservation(line: string, min: number, options: ReadOptions): LogOb
   if (level === undefined || level < min) return undefined
   const raw = record.err ?? record.error
   const error = raw && typeof raw === 'object' ? raw as Record<string, unknown> : undefined
-  const summary = string(record.msg) || string(record.message)
-  const detail = string(error?.message) || string(error?.type) || string(error?.stack).split('\n')[0]!
-  const message = summary && detail && summary !== detail ? `${summary}: ${detail}` : summary || detail
-  if (!message) return undefined
+  const event = string(record.event)
+  const outcome = string(record.outcome) || string(record.state)
+  const reason = string(record.reason_code) || string(record.code) || string(record.statusCode)
   const type = string(error?.type) || string(record.type)
-  const code = string(error?.code) || string(record.code) || string(record.statusCode)
+  const summary = string(record.msg) || string(record.message)
   // The error's own message is the discriminating part; the log's `msg` often names the same operation every time.
-  const signature = [type, code, normalize(detail || summary)].filter(Boolean).join('|').toLowerCase()
+  const detail = string(error?.message) || string(error?.stack).split('\n')[0]!
+  const text = summary && detail && summary !== detail ? `${summary}: ${detail}` : summary || detail
+  const message = event ? [event, outcome, reason && reason !== outcome ? `(${reason})` : ''].filter(Boolean).join(' ') : text
+  if (!message) return undefined
+  // A structured event groups by its reason (a reason code, else its outcome), not by ids, durations or counts.
+  const signature = event
+    ? [event, reason || outcome, type, detail && detail !== event ? normalize(detail) : ''].filter(Boolean).join('|').toLowerCase()
+    : [type, reason, normalize(detail || text)].filter(Boolean).join('|').toLowerCase()
   const at = timeOf(record.time) ?? timeOf(record.timestamp) ?? timeOf(record.at) ?? new Date(options.now).toISOString()
   return { at, level, message: redact(message), signature, sample: redact(line).slice(0, 2000) }
 }

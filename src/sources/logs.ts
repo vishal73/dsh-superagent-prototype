@@ -59,6 +59,7 @@ candidate, and the agent appends what it learns under "Discovered facts". Keep c
 
 - App: <absolute path of the app log, or the directory of rotating logs>
 - Worker: <absolute path of the worker log>
+- Format: <pino JSON or text, and the fields that name an error, such as msg or event and reason_code>
 - Read with: <the exact command or viewer a person uses, such as Get-Content <file> -Tail 200>
 
 ## Database

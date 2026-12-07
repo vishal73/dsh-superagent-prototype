@@ -18,8 +18,9 @@ of it.
 - Directory: `C:/ProgramData/ScraperV3/<runtime>/logs/`
 - App: `app-<YYYY-MM-DD>.log`; worker: `worker-<YYYY-MM-DD>.log` (daily files, 14-day retention).
 - Format: pino JSON, one object per line. Fields include `level` (30 info, 40 warn, 50 error), `time`,
-  `msg`, `role` and `app_version`. The logger redacts `err`, tokens, cookies and connection URLs, so an
-  error's text is usually in `msg`.
+  `role` and `app_version`; the product's own records name `event`, `outcome` and `reason_code` and often
+  carry no `msg`, so a repeated warning is identified by its event and reason. The logger redacts `err`,
+  tokens, cookies and connection URLs.
 - Read with:
   `Get-Content C:\ProgramData\ScraperV3\<runtime>\logs\app-<today>.log -Tail 200`
   and `-Wait` to follow it.

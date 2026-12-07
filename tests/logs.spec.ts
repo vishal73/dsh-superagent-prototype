@@ -96,6 +96,18 @@ describe('log records', () => {
     expect(read.observations[0]!.signature).toBe('typeerror|x is not a function')
     expect(read.next.offset).toBe(Buffer.byteLength(lines.join('\n') + '\n'))
   })
+  it('groups structured event records by their event and reason, which carry no msg', async () => {
+    const dir = directory()
+    const file = join(dir, 'worker.log')
+    const record = (fields: Record<string, unknown>): string => JSON.stringify({ level: 40, time: TIME, role: 'worker', app_version: 'x', ...fields })
+    writeFileSync(file, [record({ event: 'job.transition', job_id: '777', trace_id: 'a', state: 'queued', operation: 'renew', outcome: 'stale_fence', reason_code: 'stale_fence' }),
+      record({ event: 'job.transition', job_id: '778', trace_id: 'b', state: 'queued', operation: 'renew', outcome: 'stale_fence', reason_code: 'stale_fence' }),
+      record({ level: 50, event: 'database.connection_lost', outcome: 'failed', reason_code: 'database_unavailable' })].join('\n') + '\n')
+    const read = await readLogFile(file, 'json', undefined, options())
+    expect(read.observations.map(observation => observation.signature))
+      .toEqual(['job.transition|stale_fence', 'job.transition|stale_fence', 'database.connection_lost|database_unavailable'])
+    expect(read.observations[0]!.message).toBe('job.transition stale_fence')
+  })
   it('continues from the cursor, leaves a half-written line for the next read, and restarts a file that shrank', async () => {
     const dir = directory()
     const file = join(dir, 'app.log')
