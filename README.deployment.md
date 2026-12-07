@@ -24,21 +24,36 @@ The helper’s saved state still names an old remote path
 (`C:/Users/visha/gitcode/dsh-superagent`); the live checkout is the
 `-prototype` directory above.
 
-Start, restart and inspect the runtime:
+Start, stop and inspect the runtime:
 
 ```powershell
-schtasks /Run   /TN DSH-Superagent        # start (or restart after stopping)
-schtasks /End   /TN DSH-Superagent        # stop
+schtasks /Run   /TN DSH-Superagent        # start
 schtasks /Query /TN DSH-Superagent /V     # state, trigger, last result
 Get-Content C:\Users\visha\.dsh\state\superagent.log -Tail 40
 ```
 
-Startup takes about 45 s when the previous run left a stale
-`C:\Users\visha\.dsh\state\superagent.lock`; the lock expires on its own. A quick
-`Get-NetTCPConnection -LocalPort 3082 -State Listen` shows when the panel is up.
-Do not start inside that 30 s window: a start that loses the lock still serves the
-panel, but neither Source mounts and the API answers without an Orchestrator. If it
-happens, stop it, wait 30 s or delete the lock, and start again.
+`schtasks /End` is not a stop for this task. It ends `cmd.exe` and leaves the
+`node.exe` host running: the panel keeps answering on 3082 with the old build, and
+the next `schtasks /Run` exits at once with `Last Result: 1` because the port is
+still taken. Stop the host, then start:
+
+```powershell
+schtasks /End /TN DSH-Superagent
+Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
+  Where-Object { $_.CommandLine -like '*--profile superagent*' } |
+  ForEach-Object { taskkill /F /T /PID $_.ProcessId }
+while (Get-NetTCPConnection -LocalPort 3082 -State Listen -ErrorAction SilentlyContinue) { Start-Sleep 1 }
+Remove-Item C:\Users\visha\.dsh\state\superagent.lock -ErrorAction SilentlyContinue
+schtasks /Run /TN DSH-Superagent
+while (-not (Get-NetTCPConnection -LocalPort 3082 -State Listen -ErrorAction SilentlyContinue)) { Start-Sleep 1 }
+```
+
+The first loop waits for the old host, the second for the new one. A fresh start
+takes about 30-45 s. Do not start while a host still listens, and do not start
+inside the 30 s window when the previous run left a stale
+`C:\Users\visha\.dsh\state\superagent.lock`: a start that loses the lock still
+serves the panel, but neither Source mounts and the API answers without an
+Orchestrator. Delete the lock only once nothing listens.
 
 Reopen the tunnel:
 
@@ -274,13 +289,23 @@ without a test or a recorded live reproduction is not ready.
 ## Deploy and verify
 
 1. Commit and push the change from the Mac.
-2. On Windows, update the checkout and rebuild (`git pull`, then `pnpm
-   install`/`pnpm run build` as needed).
-3. Restart the service with the launcher (`run-superagent.cmd`) or
-   `scripts/dsh-superagent --profile superagent restart` from Git Bash. After a
-   forced kill, wait 30 s or delete `C:\Users\visha\.dsh\state\superagent.lock`
-   before starting: a fresh lock makes the new process give up with
-   `Lock file is already being held`.
+2. On Windows, update the checkout and rebuild. A plain SSH session has no
+   `pnpm` on `PATH`; put the launcher's Node first:
+
+   ```powershell
+   $env:PATH = 'C:\Users\visha\AppData\Roaming\fnm\node-versions\v24.22.0\installation;' + $env:PATH
+   cd C:\Users\visha\gitcode\dsh-superagent-prototype
+   git checkout main
+   git pull --ff-only
+   pnpm install --frozen-lockfile
+   pnpm run build
+   ```
+
+3. Restart with the stop-and-start sequence under [Where it runs](#where-it-runs).
+   `scripts/dsh-superagent` is the macOS/tmux launcher and does not run on
+   Windows. After a forced kill, wait for the 30 s stale-lock window or delete
+   `C:\Users\visha\.dsh\state\superagent.lock` before starting: a fresh lock
+   makes the new process give up with `Lock file is already being held`.
 4. Verify with the panel API:
 
 ```bash
@@ -332,6 +357,11 @@ list before calling the deploy good.
   panel afterwards.
 - `run-superagent.cmd` contains a hardcoded `DEEPSEEK_API_KEY`; move it to the
   environment file like `TELEGRAM_BOT_TOKEN`.
+- The profile registers `gpt-6.2-sol` and `gpt-6.2-astra` routes, but the
+  bundle's `codex` plugin maps `sol` to `gpt-6.1-sol` and `astra` to
+  `gpt-6-astra`. The edits that added the 6.2 shorthands were uncommitted since
+  2026-11-20 and were kept in `git stash@{0}` in the Windows checkout when
+  f15e85a was deployed; reapply them on the branch that should carry them.
 - The deploy helper’s state points at the nonexistent
   `C:/Users/visha/gitcode/dsh-superagent`; fix it to the `-prototype` path
   before relying on the helper for sync/run.
