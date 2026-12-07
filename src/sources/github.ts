@@ -10,6 +10,7 @@ import { branchCiTrigger, ciTrigger, commentTrigger, CommentSchema, githubAddres
 import { githubLink, sendGithub } from './github-channel.ts'
 import type { GithubComment, PullRef } from './github-trigger.ts'
 import { observePull, pullsOf, readPull, type Pull } from './github-pull.ts'
+import { pollBacklog } from './github-backlog.ts'
 import { health, sourceContext, type Health, type SourceContext } from './host.ts'
 import { KV } from '../kv.ts'
 import { cursorAt, pause, POLL_HORIZON_MS, pollThreads as pollEach } from './poll.ts'
@@ -25,12 +26,14 @@ const NotificationSchema = z.looseObject({
 const GithubConfigSchema = GithubAccountsSchema.extend({ pollSeconds: z.number().int().min(60).max(3600).default(60),
   failuresBeforeError: z.number().int().min(1).max(20).default(3),
   observeIssues: z.boolean().default(false), observePulls: z.boolean().default(false), observeComments: z.boolean().default(false),
-  observeCi: z.boolean().default(false) }).strict()
+  observeCi: z.boolean().default(false), workOpenIssues: z.boolean().default(false),
+  openIssueSlots: z.number().int().min(1).max(16).default(1) }).strict()
 export type GithubConfig = z.infer<typeof GithubConfigSchema>
-const OBSERVED = { issues: 'observeIssues', pulls: 'observePulls', comments: 'observeComments', ci: 'observeCi' } as const
+const OBSERVED = { issues: 'observeIssues', pulls: 'observePulls', comments: 'observeComments', ci: 'observeCi', backlog: 'workOpenIssues' } as const
 type Scope = keyof typeof OBSERVED
 function scopeOf(meta: Record<string, unknown>): Scope | undefined {
   if (meta.ci === true) return typeof meta.branch === 'string' ? 'ci' : undefined
+  if (meta.kind === 'backlog') return 'backlog'
   if (meta.kind === 'issue') return 'issues'
   if (meta.kind === 'pull') return 'pulls'
   return meta.kind === 'conversation' || meta.kind === 'inline' || meta.kind === 'review' ? 'comments' : undefined
@@ -38,7 +41,7 @@ function scopeOf(meta: Record<string, unknown>): Scope | undefined {
 export const githubKind: SourceKind<GithubConfig> = {
   kind: SOURCE,
   title: { zh: 'GitHub', en: 'GitHub' },
-  description: { zh: '智能体的 GitHub 账号；接收仓库里发给它的通知、已订阅 Issue 与 PR 的讨论、CI 状态变化和 PR 合并关闭。', en: 'The agent\'s GitHub accounts; receives notifications to it in the repository, discussion on subscribed Issues and PRs, CI changes, and PR merge or close.' },
+  description: { zh: '智能体的 GitHub 账号；接收仓库里发给它的通知、已订阅 Issue 与 PR 的讨论、CI 状态变化和 PR 合并关闭，打开后也领取待办 Issue。', en: 'The agent\'s GitHub accounts; receives notifications to it in the repository, discussion on subscribed Issues and PRs, CI changes, and PR merge or close, and, when switched on, takes up open Issues.' },
   schema: GithubConfigSchema,
   fields: [
     { key: 'repository', type: 'text', pattern: '[A-Za-z0-9_.\\-]+/[A-Za-z0-9_.\\-]+', label: { zh: '监听的仓库', en: 'Repository' },
@@ -54,7 +57,11 @@ export const githubKind: SourceKind<GithubConfig> = {
     { key: 'observeComments', type: 'switch', label: { zh: '接收仓库里的评论', en: 'Receive comments in the repository' },
       hint: { zh: '打开后，Issue 和 PR 上没有 @ 智能体的评论和代码评论也会收到，由策略的接收表决定是否成为候选。', en: 'Comments and review comments on Issues and PRs that do not mention the agent are received too, and the Policy\'s admission table decides whether they become candidates.' } },
     { key: 'observeCi', type: 'switch', label: { zh: '接收默认分支的 CI', en: 'Receive the default branch\'s CI' },
-      hint: { zh: '打开后，默认分支的 CI 失败和恢复会收到，由策略的接收表决定是否成为候选。', en: 'Failures of the default branch\'s CI, and its recovery, are received, and the Policy\'s admission table decides whether they become candidates.' } }],
+      hint: { zh: '打开后，默认分支的 CI 失败和恢复会收到，由策略的接收表决定是否成为候选。', en: 'Failures of the default branch\'s CI, and its recovery, are received, and the Policy\'s admission table decides whether they become candidates.' } },
+    { key: 'workOpenIssues', type: 'switch', label: { zh: '处理仓库里的待办 Issue', en: 'Work through open Issues' },
+      hint: { zh: '打开后，智能体按从旧到新领取没有被阻塞的未关闭 Issue，一直做到 PR 合并、Issue 关闭。有阻塞标签（blocked、on hold、waiting、needs decision 等）、指派给别人、有未完成的子 Issue、在 GitHub 上被别的 Issue 阻塞，或正文写着“Depends on #N”而 #N 未关闭的 Issue 不领取；已经有工单或领取过的也不再领取。名单里的人开的 Issue 是明确的请求；名单外的人开的由接收表里“待办 Issue”一行决定，默认忽略。', en: 'The agent takes up open Issues that nothing blocks, oldest first, and works each until its PR merges and the Issue closes. An Issue with a holding label (blocked, on hold, waiting, needs decision and the like), assigned to someone else, with open sub-issues, blocked by another Issue on GitHub, or whose body says "Depends on #N" while #N is open is not taken; neither is one that has a ticket or was offered before. An Issue opened by someone on the list is an explicit request; one opened by someone off the list follows the Open Issues row of the admission table, which ignores it by default.' } },
+    { key: 'openIssueSlots', type: 'number', advanced: true, min: 1, max: 16, label: { zh: '同时处理的待办 Issue', en: 'Open Issues worked at once' },
+      hint: { zh: '一次最多领取几个待办 Issue；做完一个再领下一个。工作并发还受执行设置的上限约束。', en: 'How many open Issues the agent holds at once; it takes the next when one is done. The Executor\'s worker limit still applies.' } }],
   // What the Source observes across the repository it receives in full; elsewhere, only what addresses the agent.
   scope: ({ meta }, config) => {
     const row = scopeOf(meta)
@@ -84,6 +91,9 @@ export const githubKind: SourceKind<GithubConfig> = {
         cells: { listedUnaddressed: !!config[OBSERVED[id]], unlistedAddressed: true, unlistedUnaddressed: !!config[OBSERVED[id]] } })
       return [row('issues', { zh: '新 Issue', en: 'New Issues' }), row('pulls', { zh: '新 PR', en: 'New pull requests' }),
         row('comments', { zh: '评论', en: 'Comments' }),
+        // A backlog offer always addresses the agent, so only the cell of an author off the list applies; a listed author's is explicit.
+        { id: 'backlog', label: { zh: '待办 Issue', en: 'Open Issues' }, note: config.workOpenIssues ? { zh: '处理', en: 'Worked' } : { zh: '不处理', en: 'Not worked' },
+          cells: { listedUnaddressed: false, unlistedAddressed: !!config.workOpenIssues, unlistedUnaddressed: false } },
         // CI has no sender, so only the cell of a sender off the list who does not address the agent applies.
         { id: 'ci', label: { zh: '默认分支的 CI', en: 'Default branch CI' }, note: config.observeCi ? { zh: '接收', en: 'Received' } : { zh: '不接收', en: 'Not received' },
           cells: { listedUnaddressed: false, unlistedAddressed: false, unlistedUnaddressed: !!config.observeCi } }]
@@ -247,6 +257,13 @@ async function readStream(ctx: SourceContext, round: Round, id: string, path: st
   // The ETag belongs to this request, which the next round repeats only while the cursor stays unchanged.
   ctx.state.set(name, { since: next, started, ...etag && next === since ? { etag } : {} })
 }
+/** Offers open Issues to the agent while backlog work is switched on; a failed listing fails the round like a failed stream. */
+async function pollOpenIssues(ctx: SourceContext, round: Round): Promise<void> {
+  const config = ctx.config<GithubConfig>(SOURCE)
+  if (!config?.workOpenIssues || stopped(ctx, round)) return
+  try { await pollBacklog(ctx, { slots: config.openIssueSlots, at: round.started, signal: round.signal, tally: round.tally }) }
+  catch (error) { if (!stopped(ctx, round)) round.failures.push(`open Issues: ${String(error)}`) }
+}
 /** Polls default-branch CI checks, emitting a trigger only when the set of failing checks changes after the initial baseline. */
 async function pollBranchCi(ctx: SourceContext, round: Round): Promise<void> {
   const commands = ctx.commands.withSignal(round.signal)
@@ -283,6 +300,7 @@ export async function pollRound(ctx: SourceContext, signal?: AbortSignal): Promi
   await pollRepository(ctx, round)
   await pollTicketPulls(ctx, signal, round)
   await pollThreads(ctx, signal, round)
+  await pollOpenIssues(ctx, round)
   if ('error' in notified) throw notified.error
   const { count, interval } = notified.value
   if (signal?.aborted) return interval

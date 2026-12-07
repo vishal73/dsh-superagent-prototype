@@ -58,7 +58,7 @@ For an unlisted person, an explicit admission cell takes precedence even on a Th
 Each Source's Policy has an admission table. Its rows are receiving scopes:
 
 - **Telegram:** each configured chat, other chats the bot receives mentions from, and direct messages. Other chats are received only when **其他群** is set to **仅 @** on the Telegram card.
-- **GitHub:** new Issues, new pull requests, comments and the default branch's CI.
+- **GitHub:** new Issues, new pull requests, comments, open Issues offered from the backlog, and the default branch's CI.
 
 A row has up to three cells. Each cell decides whether a message becomes an explicit request, an inferred candidate or nothing:
 
@@ -71,6 +71,18 @@ A row has up to three cells. Each cell decides whether a message becomes an expl
 Cells for unaddressed messages are available only where the Source receives every message, such as a Telegram chat set to **全部消息** or a GitHub scope with its receive-all switch enabled. A CI result has no sender, so its row offers only the last cell. Bot messages use the bot list instead of these cells.
 
 Setting the unlisted-addressed cell to explicit lets anyone in that scope request work by mentioning the agent. This can be useful for a dedicated support chat. Inferred candidates still depend on the accept mode. Follow-ups normally bypass this table, except that an explicit cell still grants explicit strength.
+
+### Open-Issue backlog
+
+With **Work through open Issues** switched on, the GitHub Source offers the agent open Issues, oldest first, a few at a time. The operator's switch is the address: each offer addresses the agent as `backlog`. An offer of an Issue opened by someone on the GitHub list is therefore that person's explicit request, and it works in every accept mode. An Issue opened by someone off the list uses the **Open Issues** row's unlisted-addressed cell, which ignores it by default. The Source never offers the agent's own Issues, so the agent cannot authorize its own work.
+
+The Source does not offer an Issue that is held back:
+- it has a holding label, such as `blocked`, `on hold`, `waiting`, `needs decision`, `wontfix`, `duplicate` or `invalid`;
+- it is assigned to someone other than the agent;
+- it has open sub-issues, or GitHub records another Issue blocking it;
+- its body says `Depends on #N`, `Blocked by #N` or `Requires #N` while `#N` is open.
+
+It also does not offer an Issue that already has a Ticket or was offered before. A held Issue is offered once it is free. To have the agent try an Issue again after it ignored or dropped it, mention the agent on it.
 
 The admission table is part of the Policy version. Weakening a cell does not immediately stop open Tickets accepted under it. It can revoke their Mandates when they are revalidated before resuming.
 

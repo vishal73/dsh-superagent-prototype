@@ -24,7 +24,7 @@ import { githubKind, pollRound } from '../src/sources/github.ts'
 import { CliError, Commands } from '../src/infra/commands.ts'
 import { UserError, key, runningAssignment, said, threadKey, waitsForPerson, type Trigger } from '../src/core/index.ts'
 import { telegramChannel, telegramTrigger } from '../src/sources/telegram.ts'
-import { commentTrigger, githubChannel } from '../src/sources/github-trigger.ts'
+import { commentTrigger, githubChannel, issueTrigger } from '../src/sources/github-trigger.ts'
 import { IM_WORDS } from '../src/infra/text.ts'
 import { observePull, pullOf } from '../src/sources/github-pull.ts'
 import { TelegramError } from '../src/sources/telegram-api.ts'
@@ -761,6 +761,24 @@ it('asks a question where the human message that raised it was written, not in t
   await runTool(sessionId, 'orchestrator_report', { state: 'progress', summary: 'y', human_action: 'Desktop too?' })
   await runTool(runtime.masterId, 'orchestrator_reply', { ticket_id: ticket.id, purpose: 'attention', human_action: 'Desktop too?', text: '要不要也改桌面端？' })
   expect(queued.mock.calls.at(-1)![0].channel).toEqual(trigger.channel)
+})
+
+it('asks the question of a ticket from another Source in the Telegram questions chat, when one is set', async () => {
+  const settings = runtime.store.settings()
+  runtime.store.saveSettings({ ...settings, sources: { ...settings.sources, telegram: { enabled: true, config: { ...settings.sources.telegram!.config, questionsChat: MEMBER } } } })
+  const issue = issueTrigger({ number: 42, title: 'Footer overlaps', body: '@agent-bot please fix', user: { login: 'alice', type: 'User' },
+    created_at: '2026-09-09T00:00:00Z', html_url: 'https://github.com/acme/widgets/issues/42' }, 'agent-bot')
+  const { ticket, sessionId } = await acceptedTicket(issue)
+  const queued = vi.spyOn(runtime.outbox, 'send')
+  await runTool(sessionId, 'orchestrator_report', { state: 'blocked', summary: 'two layouts fit', human_action: '#42: 1) stack 2) hide?' })
+  await runTool(runtime.masterId, 'orchestrator_reply', { ticket_id: ticket.id, purpose: 'attention', human_action: '#42: 1) stack 2) hide?', text: '#42: 1) stack 2) hide?' })
+  expect(queued.mock.calls.at(-1)![0].channel).toEqual({ source: 'telegram', thread: `telegram:${MEMBER}:questions`, address: { chatId: MEMBER } })
+  expect(runtime.sources.channelAllowed(queued.mock.calls.at(-1)![0].channel)).toBe(true)
+  // A ticket that started on Telegram keeps its questions in its own conversation.
+  const chat = await acceptedTicket(telegram('2', '@bot 改一下页脚'))
+  await runTool(chat.sessionId, 'orchestrator_report', { state: 'blocked', summary: 'x', human_action: 'Desktop too?' })
+  await runTool(runtime.masterId, 'orchestrator_reply', { ticket_id: chat.ticket.id, purpose: 'attention', human_action: 'Desktop too?', text: '要不要也改桌面端？' })
+  expect(queued.mock.calls.at(-1)![0].channel).toEqual(chat.trigger.channel)
 })
 
 it('finds triggers by #PR number, GitHub link prefix and message text', async () => {

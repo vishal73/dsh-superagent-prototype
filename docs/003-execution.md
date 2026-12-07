@@ -89,6 +89,18 @@ The default instructions allow the merge only for a pull request opened for the 
 
 Reviews without a body, such as approvals, also arrive as Triggers and can wake an Executor waiting for review. These instructions govern the agent, not GitHub's merge rules. To enforce approvals, require them in branch protection and dismiss stale approvals. Remove the merge paragraph from Delivery requirements to require manual merging.
 
+## Open Issues
+
+A Ticket that started from an Issue offered from the backlog goes on until a merged pull request closes the Issue. The pull request says `Closes #<number>`, so the merge closes the Issue. Merging still waits for a person's approval, as **Merging** describes. If the default branch already resolves the Issue, or it duplicates another, the Executor closes it with one sentence linking the evidence. Otherwise only a merged pull request closes an Issue.
+
+Before it starts, the Executor reads the repository's decision log and follows the decisions recorded there instead of asking again. The log is the file the repository's `AGENTS.md` names, otherwise `docs/decisions.md`. When a blocker needs a person, the Executor reports `blocked` with one question. The question links the Issue, offers two to four numbered options, recommended first, and asks for a reply to that message.
+
+A question of a Ticket that started on another Source goes to the Telegram Source's **Chat for questions** when one is set. Otherwise it goes to where the Ticket started. The Telegram Source remembers the question it sends, so a reply to it continues that Thread. The main Session reads the question as the Thread's root and attaches the reply to the Ticket it names. That cache starts empty when dsh-superagent restarts: a reply to a question sent before a restart arrives without it, so answer such a question on the Issue instead.
+
+The Executor records each decision in the decision log within the Ticket's pull request, with the date, the Issue, the question, the choice and who chose. A decision that ends the work without a pull request goes into a comment on the Issue before it closes. Work a person defers, and real follow-up work found beyond the Ticket's scope, goes into a new Issue that links back. The agent opens no other Issues, and the Source never offers the agent's own Issues, so a person decides when deferred work starts.
+
+A change must build, pass its checks and start before the Executor reports it ready. A broken default-branch CI or running service comes before any open Issue. Switch on **Receive the default branch's CI** to hear of such breaks. The hourly check of `docs/006-deployment.md` keeps dsh-superagent itself running.
+
 ## How a Ticket ends
 
 - **Ready without a pull request:** a `ready` Report ends the Ticket as completed.

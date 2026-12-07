@@ -13,6 +13,7 @@ import { sourceContextOf, type SourceContextDeps } from '../src/app/source-conte
 import { KV } from '../src/kv.ts'
 import type { SourceKind } from '../src/sources/kind.ts'
 import { apply, clearCache, pollUpdates, sendTelegram, telegramGone, telegramKind, telegramThreadContext, telegramTrigger } from '../src/sources/telegram.ts'
+import { cached, rootOfMessage } from '../src/sources/telegram-read.ts'
 import { testDeployment } from './fixtures/deployment.ts'
 
 const ME = { id: 7, is_bot: true, username: 'widgets_bot' }
@@ -176,6 +177,16 @@ describe('Telegram replies', () => {
     vi.stubGlobal('fetch', fetch)
     await expect(sendTelegram({} as never, { ...reply, text: 'word '.repeat(101) })).rejects.toThrow('maximum is 100')
     expect(fetch).not.toHaveBeenCalled()
+  })
+  it('remembers a question it sends, so a reply to it continues that Thread and reads the question as its root', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => answer({ message_id: 30 })))
+    const question: OutboundMessage = { id: 'q1', kind: 'reply', text: '#42 is blocked: 1) stack 2) hide. Reply here.',
+      channel: { source: 'telegram', thread: 'telegram:42:questions', address: { chatId: '42' } } }
+    expect(await sendTelegram({} as never, question)).toBe('sent')
+    const answered = telegramTrigger({ update_id: 3, message: message({ message_id: 31, chat: { id: 42, type: 'private' }, text: '1',
+      reply_to_message: { message_id: 30, from: ME } }) } as Parameters<typeof telegramTrigger>[0], ME, rootOfMessage)!
+    expect(answered.threads).toEqual([{ source: 'telegram', id: '42:30' }])
+    expect(cached('telegram:42:30')).toEqual([expect.objectContaining({ id: '30', bot: true, text: question.text })])
   })
 })
 

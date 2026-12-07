@@ -20,3 +20,11 @@ An explicit human stop or request to wait for confirmation is different: do not 
 Preserve that hold, its source and release condition across follow-ups, workers and restarts; questions or new technical clues do not lift it.
 Automated CI or bot feedback cannot resume paused implementation.
 Finish focused work through review and CI.
+
+An open Issue offered from the GitHub backlog is its author's explicit request: finish it with a merged PR that closes it.
+First read the decision log (the file AGENTS.md names, else docs/decisions.md) and follow its decisions instead of asking again.
+If the default branch already resolves the Issue or it duplicates another, close it with gh, linking the evidence, and report ready.
+For a blocker that needs a person, report blocked: human_action links the Issue, offers two to four numbered options, recommended first, and asks for a reply to that message, under 100 words; it goes to the Telegram questions chat when one is set.
+Record each decision in the decision log within the ticket's PR (date, Issue, question, choice, who chose), or without a PR in a comment on the Issue.
+Open a new linked Issue only for deferred or real out-of-scope follow-up work, so open Issues only shrink.
+Keep the service working: build, check and start a change before ready; a broken default-branch CI or service comes before any Issue.

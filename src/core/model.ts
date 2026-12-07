@@ -28,8 +28,11 @@ export interface Trigger {
   actor: ActorRef
   /** Source-declared: the event was written by a person rather than a bot, CI, or this agent. */
   human: boolean
-  /** Source-declared: the sender addressed the agent, by mentioning it or in a direct message to it. */
-  addressed?: 'mention' | 'direct'
+  /**
+   * Source-declared: the sender addressed the agent, by mentioning it or in a direct message to it, or the Source offered the
+   * sender's open Issue to the agent because the operator switched on backlog work (`backlog`).
+   */
+  addressed?: Addressed
   at: string
   text: string
   channel?: ChannelRef
@@ -101,6 +104,8 @@ export type AdmissionCell = 'listedUnaddressed' | 'unlistedAddressed' | 'unliste
  * (`would_accept`) without accepting (`observe`), or not admitted (`off`).
  */
 export type AcceptMode = 'off' | 'observe' | 'auto'
+/** How a Trigger addressed the agent: see `Trigger.addressed`. */
+export type Addressed = 'mention' | 'direct' | 'backlog'
 /** Where a Mandate's Trigger was received: its Source, its receiving scope as the Source recorded it, and its admission row. */
 interface Received { source?: string; scope?: Record<string, unknown>; row?: string }
 /**
@@ -114,12 +119,12 @@ interface Received { source?: string; scope?: Record<string, unknown>; row?: str
  * `sender` names the allowed sender at acceptance time, and `rules` the rules an assessment matched.
  */
 export type MandateBasis = Received & { sender?: string; rules?: string[] } & (
-  | { via: 'addressed'; addressed: 'mention' | 'direct' }
+  | { via: 'addressed'; addressed: Addressed }
   | { via: 'followup'; authority?: string }
-  | { via: 'admission'; cell: AdmissionCell; addressed?: 'mention' | 'direct'; observation?: { mode: AcceptMode } }
-  | { via: 'listed'; addressed?: 'mention' | 'direct'; observation?: { mode?: AcceptMode }; authority?: string }
+  | { via: 'admission'; cell: AdmissionCell; addressed?: Addressed; observation?: { mode: AcceptMode } }
+  | { via: 'listed'; addressed?: Addressed; observation?: { mode?: AcceptMode }; authority?: string }
   /** A message of a bot on its Source's bot list: an inferred candidate at most, never an explicit request or a stop. */
-  | { via: 'bot'; addressed?: 'mention' | 'direct'; observation: { mode: AcceptMode } }
+  | { via: 'bot'; addressed?: Addressed; observation: { mode: AcceptMode } }
 )
 
 /** Immutable authorization produced by an accept decision; execution is bounded by it and it never changes. */

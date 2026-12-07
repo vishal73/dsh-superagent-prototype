@@ -78,6 +78,19 @@ export class SourceRegistry implements SourceScope {
     const instance = this.resolve(kind, settings.sources[channel.source])
     return instance.enabled && (kind.channel?.allowed?.(channel.address, instance.config) ?? true)
   }
+  /**
+   * Where a ticket's question for a person goes when `channel` is on a Source other than the one an enabled kind names a
+   * questions conversation for (see `SourceChannel.questions`); `channel` itself otherwise.
+   */
+  questionsChannel(channel: ChannelRef | undefined, settings = this.settings()): ChannelRef | undefined {
+    for (const kind of [...this.kinds.values()].sort((a, b) => a.kind.localeCompare(b.kind))) {
+      if (!kind.channel?.questions || kind.kind === channel?.source) continue
+      const instance = this.resolve(kind, settings.sources[kind.kind])
+      const questions = instance.enabled ? kind.channel.questions(instance.config) : undefined
+      if (questions) return questions
+    }
+    return channel
+  }
   /** Environment variable declarations for every installed kind, whether enabled or disabled. */
   declarations(): { kind: string; variables: readonly VariableSpec[] }[] {
     return [...this.kinds.values()].sort((a, b) => a.kind.localeCompare(b.kind)).flatMap(kind => kind.environment ? [{ kind: kind.kind, variables: kind.environment.variables }] : [])

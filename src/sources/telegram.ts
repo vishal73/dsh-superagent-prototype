@@ -21,6 +21,7 @@ const TelegramConfigSchema = z.object({
   pollTimeoutSeconds: z.number().int().min(1).max(50).default(25),
   failuresBeforeError: z.number().int().min(1).max(20).default(3),
   readPageSize: z.number().int().min(1).max(50).default(20),
+  questionsChat: z.string().trim().regex(/^(-?\d+)?$/).default(''),
 }).strict()
 export type TelegramConfig = z.infer<typeof TelegramConfigSchema>
 const SenderSchema = z.object({ id: z.string().regex(/^-?\d+$/), name: z.string().trim().max(100).optional() }).strict()
@@ -43,6 +44,8 @@ export const telegramKind: SourceKind<TelegramConfig> = {
     { key: 'otherChats', type: 'select', label: { zh: '其他群', en: 'Other chats' }, options: [{ value: 'none', label: { zh: '不接收', en: 'Not received' } }, { value: 'mentions', label: { zh: '仅 @', en: '@ only' } }],
       hint: { zh: '机器人已在、但没列在上面的群。“仅 @”接收那里 @ 机器人的消息；谁的消息能发起工作看策略里的准入。', en: 'Chats the bot is in that are not listed above. "@ only" receives messages there that mention the bot; whose messages may originate work is the Policy\'s admission.' } },
     { key: 'directMessages', type: 'switch', label: { zh: '接收私聊', en: 'Direct messages' } },
+    { key: 'questionsChat', type: 'text', pattern: '-?[0-9]*', label: { zh: '提问的聊天', en: 'Chat for questions' },
+      hint: { zh: '数字 chat id，例如你和机器人的私聊（就是你的用户 id）。从 GitHub 等其他来源开始的工单被阻塞时，问题和几个可选做法发到这里；回复那条消息来回答。留空则问题留在工单开始的地方。', en: 'A numeric chat ID, such as your direct chat with the bot, which is your user ID. When a ticket that started on another Source, such as GitHub, is blocked, its question and a few options to choose from come here; answer by replying to that message. Empty keeps questions where their ticket started.' } },
     { key: 'pollTimeoutSeconds', type: 'number', advanced: true, min: 1, max: 50, label: { zh: '长轮询等待 / 秒', en: 'Long-poll wait / seconds' },
       hint: { zh: '一次 getUpdates 让 Telegram 最多等待多久；没有更新时请求在这段时间后返回，然后立即重新发起。', en: 'How long one getUpdates request may wait for Telegram; it returns after this time when there is nothing new, then the next request starts at once.' } },
     { key: 'failuresBeforeError', type: 'number', advanced: true, min: 1, max: 20, label: { zh: '连续失败几次后报告异常', en: 'Failed polls before reporting an error' },
@@ -59,8 +62,12 @@ export const telegramKind: SourceKind<TelegramConfig> = {
   },
   // A reply goes only to a chat the Source still receives.
   channel: {
-    allowed: (address, config) => telegramKind.scope!({ meta: { chatId: address.chatId ?? '', direct: address.direct === 'true' } }, config).listened,
+    allowed: (address, config) => (!!config.questionsChat && address.chatId === config.questionsChat)
+      || telegramKind.scope!({ meta: { chatId: address.chatId ?? '', direct: address.direct === 'true' } }, config).listened,
     send: sendTelegram, link: telegramLink,
+    // A new message in the questions chat, which a person answers by replying to it.
+    questions: config => config.questionsChat
+      ? { source: SOURCE, thread: `${SOURCE}:${config.questionsChat}:questions`, address: { chatId: config.questionsChat } } : undefined,
   },
   threadContext: telegramThreadContext,
   repliesTo: trigger => typeof trigger.meta.parentId === 'string' ? telegramTriggerId(String(trigger.meta.chatId ?? ''), trigger.meta.parentId) : undefined,

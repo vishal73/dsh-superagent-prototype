@@ -4,6 +4,8 @@ import { checkedImText } from '../infra/text.ts'
 import type { SourceContext } from './host.ts'
 import type { ChannelLink, ChannelLinks } from './kind.ts'
 import { TelegramError, telegramCall, telegramToken } from './telegram-api.ts'
+import { remember, threadOf } from './telegram-read.ts'
+import { telegramThreadId } from './telegram-trigger.ts'
 
 /**
  * Telegram answers a permanent refusal with 400 or 403: the target message, chat or topic is gone, or the bot lost access.
@@ -13,7 +15,8 @@ const GONE = /message to reply not found|message not found|chat not found|bot wa
 export const telegramGone = (error: unknown): boolean =>
   error instanceof TelegramError && (error.code === 400 || error.code === 403) && GONE.test(error.message)
 /**
- * Sends one reply under its Trigger's message, in the same forum topic.
+ * Sends one reply under its Trigger's message, in the same forum topic, or a new message when the address names none, and
+ * remembers it on its Thread so a person's reply continues that Thread and an assessment of the reply reads what it answers.
  * The Bot API has no idempotency key: a send that succeeded but whose answer was lost is posted again on retry.
  */
 export async function sendTelegram(_host: Pick<SourceContext, 'commands'>, message: OutboundMessage): Promise<'sent' | 'gone'> {
@@ -21,8 +24,13 @@ export async function sendTelegram(_host: Pick<SourceContext, 'commands'>, messa
   if (!chatId) throw new Error('Missing Telegram reply target')
   const text = checkedImText(message.text)
   try {
-    await telegramCall(telegramToken(), 'sendMessage', { chat_id: chatId, text,
+    const sent = await telegramCall<{ message_id?: number } | undefined>(telegramToken(), 'sendMessage', { chat_id: chatId, text,
       ...(messageId ? { reply_to_message_id: Number(messageId) } : {}), ...(topic ? { message_thread_id: Number(topic) } : {}) })
+    if (typeof sent?.message_id === 'number') {
+      const id = String(sent.message_id)
+      const thread = messageId ? threadOf(chatId, messageId) ?? message.channel.thread : `telegram:${telegramThreadId(chatId, topic, id)}`
+      remember(thread, chatId, { id, from: 'bot', at: new Date().toISOString(), text, bot: true, ...(messageId ? { reply_to: messageId } : {}) })
+    }
     return 'sent'
   } catch (error) {
     if (telegramGone(error)) return 'gone'

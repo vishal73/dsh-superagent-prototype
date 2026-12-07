@@ -9,6 +9,7 @@ import { apply as applyGithub, githubKind, pollFailure, pollRound } from '../src
 import { pollThreads as pollGithubThreads } from '../src/sources/github.ts'
 import { SourceRegistry } from '../src/sources/registry.ts'
 import { cursorAt, POLL_HORIZON_MS } from '../src/sources/poll.ts'
+import { backlogTriggerId } from '../src/sources/github-backlog.ts'
 import { Store } from '../src/app/store.ts'
 import { Commands, commandError } from '../src/infra/commands.ts'
 import { HealthBoard } from '../src/infra/health.ts'
@@ -795,7 +796,7 @@ it('reports GitHub as failing only after the configured number of consecutive fa
   expect(pollFailure(2, 3, eof)).toBeUndefined()
   expect(pollFailure(3, 3, eof)).toEqual({ state: 'error', detail: '3 consecutive failed polls; last: Error: Get "https://api.github.com/x": EOF', code: 'pollFailures', values: { count: '3', error: 'Error: Get "https://api.github.com/x": EOF' } })
   expect(githubKind.schema.parse({})).toEqual({ repository: '', cli: '', pollSeconds: 60, failuresBeforeError: 3, observeIssues: false,
-    observePulls: false, observeComments: false, observeCi: false })
+    observePulls: false, observeComments: false, observeCi: false, workOpenIssues: false, openIssueSlots: 1 })
 })
 describe('observing the GitHub repository', () => {
   /** Hour `hour` of the day before yesterday, well within the polling horizon. */
@@ -803,7 +804,7 @@ describe('observing the GitHub repository', () => {
   const issue = (number: number, fields: Partial<GithubIssue> = {}): GithubIssue => ({ id: 1000 + number, number, title: `Issue ${number}`,
     body: 'details', state: 'open', created_at: at(0), updated_at: at(0),
     html_url: `https://github.com/acme/widgets/issues/${number}`, user: { login: 'carol', type: 'User' }, ...fields })
-  const observe = (h: ReturnType<typeof host>, config: Record<string, boolean>) =>
+  const observe = (h: ReturnType<typeof host>, config: Record<string, boolean | number>) =>
     h.store.saveSettings({ ...h.store.settings(), sources: { ...h.store.settings().sources, github: { enabled: true, config } } })
   /** GitHub as the repository's lists and its default branch answer; a request with the ETag of an unchanged list answers 304. */
   function repository(h: ReturnType<typeof host>, answers: { issues?: unknown[]; comments?: unknown[]; reviewComments?: unknown[];
@@ -854,6 +855,50 @@ describe('observing the GitHub repository', () => {
     observe(h, {})
     await pollRound(h)
     expect(h.store.get('github-stream:issues')).toBeUndefined()
+    h.store.close()
+  })
+  it('offers the oldest open Issues nothing holds back, up to its slots, and never offers one again', async () => {
+    const h = host()
+    observe(h, { workOpenIssues: true, openIssueSlots: 2 })
+    h.store.set('github-since', at(-24))
+    const open = [{ ...issue(1), pull_request: { url: 'x' } }, issue(2, { user: { login: 'agent-bot', type: 'User' } }),
+      { ...issue(3), labels: [{ name: 'Blocked' }] }, issue(4, { body: 'Depends on #9 first.' }),
+      { ...issue(5), assignees: [{ login: 'bob' }] }, { ...issue(6), sub_issues_summary: { total: 2, completed: 1 } },
+      { ...issue(7), issue_dependencies_summary: { blocked_by: 1 } }, issue(10, { user: { login: 'carol', type: 'User' } }),
+      issue(8, { user: { login: 'alice', type: 'User' } }), issue(9, { user: { login: 'alice', type: 'User' } }),
+      issue(11, { user: { login: 'alice', type: 'User' } })]
+    const listings: string[] = []
+    vi.spyOn(h.commands, 'run').mockImplementation(async (_program, args) => {
+      if (args[1]!.includes('notifications')) return 'HTTP/2.0 200 OK\r\n\r\n[]'
+      if (args[1]!.startsWith('repos/acme/widgets/issues?state=open')) { listings.push(args[1]!); return JSON.stringify([open]) }
+      return JSON.stringify(args.includes('--slurp') ? [[]] : [])
+    })
+    await pollRound(h)
+    // #10's author is off the list, so its offer is not admitted and takes no slot; #8 and #9 fill both, so #11 waits.
+    const offered = () => h.receive.mock.calls.map(([trigger]) => [trigger.meta.number, trigger.addressed, trigger.meta.kind])
+    expect(offered()).toEqual([[10, 'backlog', 'backlog'], [8, 'backlog', 'backlog'], [9, 'backlog', 'backlog']])
+    expect(h.store.get('github-backlog-offers')).toMatchObject({ offered: [8, 9] })
+    expect(h.store.threads.get('github:8')!.evaluating?.triggerIds).toEqual([backlogTriggerId(8)])
+    // While both offers wait for their Eval, the open Issues are not listed again.
+    await pollRound(h)
+    expect(listings).toHaveLength(1)
+    // Once due with a free slot, an Issue offered before is not offered again; the next one is.
+    h.store.set('github-backlog-offers', { checkedAt: at(0), offered: [] })
+    h.receive.mockClear()
+    await pollRound(h)
+    expect(offered()).toEqual([[11, 'backlog', 'backlog']])
+    // A ticket working on an offered Issue holds its slot, until it waits for a person, such as for the answer to its blocker.
+    const ticket = { ...openTicket('t8'), origin: { triggerId: backlogTriggerId(8), triggerIds: [backlogTriggerId(8)] } }
+    h.store.tickets.save(ticket)
+    open.push(issue(12, { user: { login: 'alice', type: 'User' } }))
+    h.store.set('github-backlog-offers', { checkedAt: at(0), offered: [11] })
+    h.receive.mockClear()
+    await pollRound(h)
+    expect(h.receive).not.toHaveBeenCalled()
+    h.store.tickets.save({ ...ticket, attention: { id: 'a', question: 'Stack or hide?' } })
+    h.store.set('github-backlog-offers', { checkedAt: at(0), offered: [11] })
+    await pollRound(h)
+    expect(offered()).toEqual([[12, 'backlog', 'backlog']])
     h.store.close()
   })
   it('takes in the repository\'s conversation and review comments, on the Issue or PR each is on', async () => {

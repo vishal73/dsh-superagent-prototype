@@ -47,7 +47,9 @@ export const KV = {
     cursor: family<string, [number: number]>('github-cursor:'),
     stream: family<{ since: string; started: Record<string, string>; etag?: string }, [stream: string]>('github-stream:'),
     branchCi: record<{ branch?: string; failures?: string[]; revision: number }>('github-branch-ci'),
-    ci: family<{ fingerprint: string; revision: number }, [number: number]>('github-ci:') },
+    ci: family<{ fingerprint: string; revision: number }, [number: number]>('github-ci:'),
+    /** The open-Issue backlog: when its Issues were last listed, and the offered Issues whose Eval is still due. */
+    backlog: record<{ checkedAt?: string; offered: number[] }>('github-backlog-offers') },
   /** Telegram Source: the `update_id` after which `getUpdates` continues, so a restart does not replay stored updates. */
   telegram: { offset: record<number>('telegram-offset') },
 }

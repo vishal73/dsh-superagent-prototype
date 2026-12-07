@@ -466,6 +466,22 @@ describe('bots and events without a sender', () => {
       ['issues', { listedUnaddressed: true, unlistedAddressed: true, unlistedUnaddressed: true }],
       ['pulls', { listedUnaddressed: false, unlistedAddressed: true, unlistedUnaddressed: false }],
       ['comments', { listedUnaddressed: false, unlistedAddressed: true, unlistedUnaddressed: false }],
+      ['backlog', { listedUnaddressed: false, unlistedAddressed: false, unlistedUnaddressed: false }],
       ['ci', { listedUnaddressed: false, unlistedAddressed: false, unlistedUnaddressed: false }]])
+  })
+  it('takes an open Issue offered from the backlog as its listed author\'s explicit request, and an unlisted author\'s by the Open Issues row', () => {
+    const offer = (login: string): Trigger => ({ id: 'o', source: 'github', threads: [{ source: 'github', id: '7' }],
+      actor: { source: 'github', id: login }, human: true, at: '', text: 'Fix the footer', addressed: 'backlog',
+      meta: { number: 7, isPr: false, kind: 'backlog' } })
+    const settings = observing({ workOpenIssues: true }, {}, 'off')
+    const { sources, policy } = setup(settings)
+    expect(sources.scope({ source: 'github', meta: { kind: 'backlog', number: 7 } })).toEqual({ listened: true, observed: true, row: 'backlog' })
+    expect(githubKind.policy!.rows!({ workOpenIssues: true }).find(row => row.id === 'backlog')!.cells)
+      .toEqual({ listedUnaddressed: false, unlistedAddressed: true, unlistedUnaddressed: false })
+    // Explicit work runs in every accept mode, even off.
+    expect(policy.gate(offer('alice'), thread(), [])).toMatchObject({ admissible: true, strength: 'explicit', basis: { via: 'addressed', addressed: 'backlog' } })
+    expect(policy.gate(offer('mallory'), thread(), [])).toMatchObject({ admissible: false, reason: 'not_a_member' })
+    const opened = setup(observing({ workOpenIssues: true }, { admission: { backlog: { unlistedAddressed: 'explicit' } } }, 'off')).policy
+    expect(opened.gate(offer('mallory'), thread(), [])).toMatchObject({ admissible: true, strength: 'explicit', basis: { via: 'admission', cell: 'unlistedAddressed' } })
   })
 })
