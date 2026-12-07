@@ -1,0 +1,27 @@
+{
+  "name": "dsh-plugin-github-backlog",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-Issue backlog for dsh-superagent's GitHub Source, as a DeepSeek Harness plugin: offers the repository's oldest free open Issues to the agent as explicit `backlog` Triggers.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "manifestVersion": 1
+  },
+  "files": [
+    "src",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "license": "MIT"
+}

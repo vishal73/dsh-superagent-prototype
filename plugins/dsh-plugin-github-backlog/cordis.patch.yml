@@ -1,0 +1,6 @@
+# dsh-plugin-github-backlog: offer the dsh-superagent GitHub Source's oldest free open Issues to the agent as
+# explicit `backlog` Triggers. Needs the installed `dsh-superagent` entry (it injects its `orchestrator` service).
+# Remove this row, or set `disabled: true`, to stop the plugin.
+- insert:
+    - id: github-backlog
+      name: dsh-plugin-github-backlog
