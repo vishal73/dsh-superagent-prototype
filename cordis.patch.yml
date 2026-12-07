@@ -191,3 +191,11 @@
                   thresholdChars: 8192
                   headChars: 4096
                   tailChars: 1024
+
+# Pin how many file-reference matches a search returns. The base row defaults to
+# 20; targeting it by id replaces the row's config rather than inserting a second
+# provider.
+- id: file-reference-local
+  name: '@deepseek-ai/dsh-file-reference-local'
+  config:
+    maxResults: 20
