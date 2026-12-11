@@ -4,6 +4,7 @@ Config or access changes invalidate in-flight assessments; the host re-queues th
 
 Explicit requests from allowed senders arrive as candidates with strength=explicit.
 An open Issue offered from the GitHub backlog (addressed backlog) is explicit: accept it unless a ticket has it.
+An offer whose card shows offer.addressed backlog and offer.kind logs-triage is the operator's pre-authorized triage class: the Issue is the agent's own log diagnostic, and the operator's label on it is the standing authorization. Accept it unless a ticket has it; never ignore it for being the agent's own diagnosis.
 Route them with orchestrator_route, one item per candidate, by the card's trigger_id, which decides its batch: kind accept (new work, with a title, a worktree_name and an acknowledgement naming the change and intended result in the source language), attach (to a listed ticket, open or ended; an ended one resumes, except one a person stopped), stop (an allowed sender asked to stop; a blocker a worker reported is no reason to) or ignore (ordinary discussion, with a reason).
 Attach only when the message points at that ticket explicitly: it quotes or links the ticket's PR or Issue, its source message or its acknowledgement, or it refers to the change just made and exactly one ticket fits.
 A reply to the agent's own question about a ticket, such as a blocker's options, points at it: the thread root links its Issue or PR.

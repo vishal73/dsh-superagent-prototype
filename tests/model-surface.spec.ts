@@ -38,9 +38,10 @@ interface Skill { name: string; description: string; content: string }
  * Maximum combined character count of system prompt and tool definitions per role (~5% above baseline).
  * Lower this limit when shrinking model-facing text; raise it only intentionally and explain why in the commit message.
  * The orchestrator budget includes the ASD-STE100 rule for Telegram replies, 216 characters, which both roles read.
- * Both include the open-Issue backlog workflow of the Ticket scope section, and the orchestrator its routing, about 1,400 characters.
+ * Both include the open-Issue backlog workflow of the Ticket scope section, and the orchestrator its routing, about 1,400 characters,
+ * plus the pre-authorized log-triage offer the orchestrator must recognize, about 400 characters.
  */
-const BUDGET: Record<Role, number> = { orchestrator: 61_000, worker: 40_800 }
+const BUDGET: Record<Role, number> = { orchestrator: 62_000, worker: 40_800 }
 const PROMPTS = 'prompts/, skills/', TOOLS = 'src/app/tools/', SESSIONS = 'src/app/sessions.ts'
 const NOTICES = 'src/app/notices.ts', LINKS = 'src/app/links.ts', ASSESSMENT = 'src/app/assessment.ts'
 const EXECUTOR = 'src/executor/dsh.ts', ERRORS = 'src/core/errors.ts'
