@@ -140,6 +140,12 @@ phone.
   directory (shorthands `sol`, `astra`, `luna`, `terra`, plus an effort such as
   `sol xhigh`). It also ships `bin/codex-wrap.mjs` for shell use. Install it
   into a profile with `dsh plugin --profile <name> add link:<checkout>/plugins/dsh-plugin-codex`.
+- **Prompt-speed plugin**: `plugins/dsh-plugin-prompt-speed` replaces the composer
+  statistics `activity` pill with `counts · Prompt <new-input> tok/s · <generation>
+  tok/s`. Prompt speed is `uncachedInputTokens + cacheWriteTokens` over summed
+  TTFT, so cached input is subtracted; the reading is in both statistics modes
+  and the dialog. It is installed as its own profile bundle (see
+  [Prompt-speed plugin](#prompt-speed-plugin)).
 - **Models**: `openai-codex` (`gpt-6.1-sol`, `gpt-6-sol`, `gpt-6-astra`,
   `gpt-6-luna`, `gpt-6.1-terra`) through the ChatGPT account signed in to the
   Codex CLI, plus `deepseek-official` and `local-strata`. The OAuth grant is
@@ -248,6 +254,58 @@ Behaviour to remember:
   adopt Sessions that are already active, so a mount or config change needs a new
   Session.
 - The `playwright` skill stays available and is independent of these tools.
+
+## Prompt-speed plugin
+
+`plugins/dsh-plugin-prompt-speed` replaces the DSH composer statistics
+`activity` pill with a reading that adds prompt-processing speed:
+
+```text
+1 turns 114 steps · Prompt 996 tok/s · 280 tok/s
+```
+
+It is independent of the superagent panel: it registers on DSH's global
+`conversation.composer.dock` slot, so it appears in every Session and every
+agent preset, including the main Session's chat. Compact statistics mode shows
+the two speeds; Detailed adds turn/step counts and opens the session statistics
+dialog with a **Prompt processing speed (new tokens)** row.
+
+The prompt figure is `tokenUsage.uncachedInputTokens + tokenUsage.cacheWriteTokens`
+divided by `sessionStats.ttftMs` / 1000. `cacheReadTokens` is deliberately
+excluded: a 99%-cache-hit Session must show the newly processed prompt rate, not
+the total context size. The denominator is summed TTFT, so it includes queueing
+and network latency and approximates raw GPU prefill.
+
+The plugin is a bundle, like `dsh-plugin-codex`. Install it once into the
+profile and list it in the profile's bundles:
+
+```powershell
+$env:PATH = 'C:\Users\visha\AppData\Roaming\fnm\node-versions\v24.22.0\installation;' + $env:PATH
+dsh plugin --profile superagent add link:C:/Users/visha/gitcode/dsh-superagent-prototype/plugins/dsh-plugin-prompt-speed
+```
+
+In `C:\Users\visha\.dsh\profiles\superagent\package.json`, the result looks like:
+
+```json
+{
+  "dependencies": {
+    "dsh-plugin-prompt-speed": "link:C:/Users/visha/gitcode/dsh-superagent-prototype/plugins/dsh-plugin-prompt-speed"
+  },
+  "dsh": {
+    "profile": {
+      "bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "dsh-superagent",
+        "dsh-plugin-codex", "@deepseek-ai/dsh-cua-bundle", "dsh-plugin-github-backlog",
+        "dsh-plugin-prompt-speed"]
+    }
+  }
+}
+```
+
+The bundle patch inserts the empty host row that publishes the browser bundle;
+there is no separate profile patch row to add. Restart the profile after the
+install. The plugin's client half needs DSH 0.2.3's global dock slot; it draws
+its own gauge icon and owns its outside-dismiss effect, so it does not depend on
+a UI package's client export.
 
 ## Logs watcher
 
@@ -374,6 +432,12 @@ without a test or a recorded live reproduction is not ready.
    pnpm install --frozen-lockfile
    pnpm run build
    ```
+
+   On the first deploy that carries `dsh-plugin-prompt-speed`, install it into
+   the profile and add it to `dsh.profile.bundles` (see
+   [Prompt-speed plugin](#prompt-speed-plugin)). The profile's
+   `package.json` is outside the checkout, so the dependency and bundle entry
+   survive later `git pull`s and need no repeat.
 
 3. Restart with the stop-and-start sequence under [Where it runs](#where-it-runs).
    `scripts/dsh-superagent` is the macOS/tmux launcher and does not run on

@@ -1,0 +1,7 @@
+# dsh-superagent bundle layer: replace the composer statistics activity pill with
+# one that also shows prompt-processing speed. The package's client half registers
+# the replacement on the global `conversation.composer.dock` slot, so it applies
+# to every agent preset and both statistics modes.
+- insert:
+    - id: prompt-speed
+      name: dsh-plugin-prompt-speed
