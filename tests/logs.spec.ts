@@ -1,5 +1,5 @@
 /** The Logs Source: reading service logs, fingerprinting repeated signatures, the memory file, and its plugin entry. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { appendFileSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -152,6 +152,8 @@ describe('log records', () => {
 })
 
 describe('logs source', () => {
+  // pollLogs reads the clock itself, so pin it to the fixed TIME the fixtures write; a real clock moves those records out of its lookback.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(TIME) })
   it('reports a repeated signature once, records it, describes its thread, and reports it again after the recheck window', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(TIME)
