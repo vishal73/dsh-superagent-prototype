@@ -31,9 +31,14 @@ const GithubConfigSchema = GithubAccountsSchema.extend({ pollSeconds: z.number()
 export type GithubConfig = z.infer<typeof GithubConfigSchema>
 const OBSERVED = { issues: 'observeIssues', pulls: 'observePulls', comments: 'observeComments', ci: 'observeCi', backlog: 'workOpenIssues' } as const
 type Scope = keyof typeof OBSERVED
-function scopeOf(meta: Record<string, unknown>): Scope | undefined {
+/** An admission row for work the operator pre-authorized by label; no receive-all switch governs it. */
+type PreAuthorizedRow = 'logs-triage'
+type AdmissionRow = Scope | PreAuthorizedRow
+function scopeOf(meta: Record<string, unknown>): AdmissionRow | undefined {
   if (meta.ci === true) return typeof meta.branch === 'string' ? 'ci' : undefined
   if (meta.kind === 'backlog') return 'backlog'
+  // An agent-filed Issue that carries an operator-chosen label has its own row, so its pre-authorization cannot widen another sender's.
+  if (meta.kind === 'logs-triage') return 'logs-triage'
   if (meta.kind === 'issue') return 'issues'
   if (meta.kind === 'pull') return 'pulls'
   return meta.kind === 'conversation' || meta.kind === 'inline' || meta.kind === 'review' ? 'comments' : undefined
@@ -65,7 +70,7 @@ export const githubKind: SourceKind<GithubConfig> = {
   // What the Source observes across the repository it receives in full; elsewhere, only what addresses the agent.
   scope: ({ meta }, config) => {
     const row = scopeOf(meta)
-    return { listened: true, observed: row !== undefined && config[OBSERVED[row]], ...row ? { row } : {} }
+    return { listened: true, observed: row !== undefined && row !== 'logs-triage' && config[OBSERVED[row]], ...row ? { row } : {} }
   },
   health: ['github'],
   channel: { send: sendGithub, link: githubLink },
@@ -94,6 +99,9 @@ export const githubKind: SourceKind<GithubConfig> = {
         // A backlog offer always addresses the agent, so only the cell of an author off the list applies; a listed author's is explicit.
         { id: 'backlog', label: { zh: '待办 Issue', en: 'Open Issues' }, note: config.workOpenIssues ? { zh: '处理', en: 'Worked' } : { zh: '不处理', en: 'Not worked' },
           cells: { listedUnaddressed: false, unlistedAddressed: !!config.workOpenIssues, unlistedUnaddressed: false } },
+        // An offer of an agent-filed Issue that carries a label the operator pre-authorized: its own row, and only the cell of an author off the list applies.
+        { id: 'logs-triage', label: { zh: '待办 Issue · 日志分诊', en: 'Open Issues · log triage' }, note: { zh: '预授权', en: 'Pre-authorized' },
+          cells: { listedUnaddressed: false, unlistedAddressed: true, unlistedUnaddressed: false } },
         // CI has no sender, so only the cell of a sender off the list who does not address the agent applies.
         { id: 'ci', label: { zh: '默认分支的 CI', en: 'Default branch CI' }, note: config.observeCi ? { zh: '接收', en: 'Received' } : { zh: '不接收', en: 'Not received' },
           cells: { listedUnaddressed: false, unlistedAddressed: false, unlistedUnaddressed: !!config.observeCi } }]

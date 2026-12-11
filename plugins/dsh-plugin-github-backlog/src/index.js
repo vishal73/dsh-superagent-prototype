@@ -22,7 +22,8 @@ const MAX_SLOTS = 16
 /**
  * Mount the polling loop.
  * @param {import('@deepseek-ai/cordis').Context} ctx - the plugin context.
- * @param {{ intervalMs?: number, slots?: number }} [config] - overrides; by default the GitHub Source's `openIssueSlots`.
+ * @param {{ intervalMs?: number, slots?: number, preAuthorized?: string[] }} [config] - overrides; by default the GitHub
+ * Source's `openIssueSlots`, and no pre-authorized labels.
  */
 export function apply (ctx, config = {}) {
   const options = readOptions(config)
@@ -45,7 +46,11 @@ export function readOptions (config = {}) {
   if (slots !== undefined && (!Number.isInteger(slots) || slots < 1 || slots > MAX_SLOTS)) {
     throw new Error(`github-backlog: slots must be an integer between 1 and ${MAX_SLOTS}`)
   }
-  return { intervalMs, slots }
+  const preAuthorized = config.preAuthorized ?? []
+  if (!Array.isArray(preAuthorized) || preAuthorized.some(label => typeof label !== 'string' || label.trim() === '')) {
+    throw new Error('github-backlog: preAuthorized must be an array of label names')
+  }
+  return { intervalMs, slots, preAuthorized: preAuthorized.map(label => label.trim()) }
 }
 
 /**
@@ -79,7 +84,7 @@ async function tick (ctx, runtime, options, signal) {
   if (!instance?.enabled) return undefined
   const slots = Math.min(options.slots ?? instance.config.openIssueSlots ?? 1, MAX_SLOTS)
   const at = new Date().toISOString()
-  const picked = await pollBacklog(runtime, { slots, at, signal, logger: ctx.logger })
+  const picked = await pollBacklog(runtime, { slots, at, signal, logger: ctx.logger, preAuthorized: options.preAuthorized })
   if (picked.length) ctx.logger.info(`github-backlog: offered ${picked.map(number => `#${number}`).join(', ')}`)
   return { repository: runtime.deployment.repository, slots }
 }

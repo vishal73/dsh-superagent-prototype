@@ -37,15 +37,17 @@ interface Trigger {
 interface Backlog {
   OFFERS_KEY: string
   backlogTriggerId: (number: number) => string
-  backlogTrigger: (issue: Issue, agent: string, at: string) => Trigger
+  backlogTrigger: (issue: Issue, agent: string, at: string, preAuthorized?: boolean) => Trigger
   heldBy: (issue: Issue, open: Set<number>, agent: string) => string | undefined
+  labelsOf: (issue: Issue) => string[]
   parseIssue: (value: unknown) => Issue | undefined
-  pollBacklog: (runtime: unknown, options: { slots: number; at: string; signal?: AbortSignal; logger?: { warn: (text: string) => void } }) => Promise<number[]>
+  preAuthorizedBy: (issue: Issue, agent: string, labels: string[]) => boolean
+  pollBacklog: (runtime: unknown, options: { slots: number; at: string; signal?: AbortSignal; logger?: { warn: (text: string) => void }; preAuthorized?: string[] }) => Promise<number[]>
 }
-interface Options { intervalMs?: number; slots?: number }
+interface Options { intervalMs?: number; slots?: number; preAuthorized?: string[] }
 
 const backlog = await import(lib('backlog.js')) as unknown as Backlog
-const pluginEntry = await import(lib('index.js')) as unknown as { readOptions: (config?: Options) => { intervalMs: number; slots?: number } }
+const pluginEntry = await import(lib('index.js')) as unknown as { readOptions: (config?: Options) => { intervalMs: number; slots?: number; preAuthorized: string[] } }
 
 const issue = (number: number, fields: Partial<Issue> = {}): Issue => ({ number, title: `Issue ${number}`, body: 'details',
   state: 'open', created_at: '2026-10-01T00:00:00Z', html_url: `https://github.com/acme/widgets/issues/${number}`,
@@ -181,8 +183,38 @@ it('counts a working Ticket against its slot and frees it when the Ticket waits 
 })
 
 it('validates its optional config overrides', () => {
-  expect(pluginEntry.readOptions({})).toEqual({ intervalMs: 60_000, slots: undefined })
-  expect(pluginEntry.readOptions({ intervalMs: 30_000, slots: 2 })).toEqual({ intervalMs: 30_000, slots: 2 })
+  expect(pluginEntry.readOptions({})).toEqual({ intervalMs: 60_000, slots: undefined, preAuthorized: [] })
+  expect(pluginEntry.readOptions({ intervalMs: 30_000, slots: 2, preAuthorized: [' logs-triage '] }))
+    .toEqual({ intervalMs: 30_000, slots: 2, preAuthorized: ['logs-triage'] })
   expect(() => pluginEntry.readOptions({ intervalMs: 100 })).toThrow('between 5000 and 3600000')
   expect(() => pluginEntry.readOptions({ slots: 0 })).toThrow('between 1 and 16')
+  expect(() => pluginEntry.readOptions({ preAuthorized: [''] })).toThrow('array of label names')
+})
+
+it('pre-authorizes only its own labeled Issues, so the agent never authorizes arbitrary work', async () => {
+  const own = issue(374, { user: { login: 'vis-yadav', type: 'User' }, labels: [{ name: 'logs-triage' }] })
+  const unlabeled = issue(375, { user: { login: 'vis-yadav', type: 'User' }, labels: [{ name: 'bug' }] })
+  const human = issue(376, { labels: [{ name: 'logs-triage' }] })
+  expect(backlog.labelsOf(own)).toEqual(['logs-triage'])
+  expect(backlog.preAuthorizedBy(own, 'vis-yadav', ['logs-triage'])).toBe(true)
+  expect(backlog.preAuthorizedBy(unlabeled, 'vis-yadav', ['logs-triage'])).toBe(false)
+  expect(backlog.preAuthorizedBy(human, 'vis-yadav', ['logs-triage'])).toBe(false)
+  expect(backlog.preAuthorizedBy(own, 'vis-yadav', [])).toBe(false)
+  // The pre-authorized Trigger speaks with the operator's standing authorization, on its own admission row.
+  const trigger = backlog.backlogTrigger(own, 'vis-yadav', '2026-12-12T00:00:00.000Z', true)
+  expect(trigger).toMatchObject({ actor: { source: 'github', id: 'vis-yadav' }, human: true, addressed: 'backlog',
+    meta: { number: 374, isPr: false, kind: 'logs-triage' } })
+  expect(backlog.backlogTrigger(own, 'vis-yadav', 't', false).meta.kind).toBe('backlog')
+})
+
+it('offers an agent-filed Issue only when it carries a pre-authorized label', async () => {
+  const issues = [issue(374, { user: { login: 'vis-yadav', type: 'User' }, labels: [{ name: 'logs-triage' }] }),
+    issue(375, { user: { login: 'vis-yadav', type: 'User' }, labels: [{ name: 'bug' }] })]
+  const skippedOwn = runtimeFor({ issues, login: 'vis-yadav' })
+  expect(await backlog.pollBacklog(skippedOwn.runtime, { slots: 2, at: '2026-12-12T00:00:00.000Z' })).toEqual([])
+  expect(skippedOwn.received).toEqual([])
+  const allowed = runtimeFor({ issues, login: 'vis-yadav' })
+  expect(await backlog.pollBacklog(allowed.runtime, { slots: 2, at: '2026-12-12T00:00:00.000Z', preAuthorized: ['logs-triage'] }))
+    .toEqual([374])
+  expect(allowed.received.map(trigger => trigger.meta)).toEqual([{ number: 374, isPr: false, kind: 'logs-triage' }])
 })

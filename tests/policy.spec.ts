@@ -460,6 +460,7 @@ describe('bots and events without a sender', () => {
     expect(sources.scope(github({ kind: 'pull', number: 4, isPr: true }))).toEqual({ listened: true, observed: false, row: 'pulls' })
     expect(sources.scope(github({ kind: 'inline', number: 4 }))).toEqual({ listened: true, observed: false, row: 'comments' })
     expect(sources.scope(github({ ci: true, branch: 'main' }))).toEqual({ listened: true, observed: false, row: 'ci' })
+    expect(sources.scope(github({ kind: 'logs-triage', number: 374 }))).toEqual({ listened: true, observed: false, row: 'logs-triage' })
     expect(sources.scope(github({ ci: true, number: 4 }))).toEqual({ listened: true, observed: false })
     const rows = githubKind.policy!.rows!({ observeIssues: true })
     expect(rows.map(row => [row.id, row.cells])).toEqual([
@@ -467,6 +468,7 @@ describe('bots and events without a sender', () => {
       ['pulls', { listedUnaddressed: false, unlistedAddressed: true, unlistedUnaddressed: false }],
       ['comments', { listedUnaddressed: false, unlistedAddressed: true, unlistedUnaddressed: false }],
       ['backlog', { listedUnaddressed: false, unlistedAddressed: false, unlistedUnaddressed: false }],
+      ['logs-triage', { listedUnaddressed: false, unlistedAddressed: true, unlistedUnaddressed: false }],
       ['ci', { listedUnaddressed: false, unlistedAddressed: false, unlistedUnaddressed: false }]])
   })
   it('takes an open Issue offered from the backlog as its listed author\'s explicit request, and an unlisted author\'s by the Open Issues row', () => {
@@ -483,5 +485,20 @@ describe('bots and events without a sender', () => {
     expect(policy.gate(offer('mallory'), thread(), [])).toMatchObject({ admissible: false, reason: 'not_a_member' })
     const opened = setup(observing({ workOpenIssues: true }, { admission: { backlog: { unlistedAddressed: 'explicit' } } }, 'off')).policy
     expect(opened.gate(offer('mallory'), thread(), [])).toMatchObject({ admissible: true, strength: 'explicit', basis: { via: 'admission', cell: 'unlistedAddressed' } })
+  })
+  it('pre-authorizes an agent-filed log-triage Issue only through its own explicit admission row', () => {
+    const triage: Trigger = { id: 'triage', source: 'github', threads: [{ source: 'github', id: '374' }],
+      actor: { source: 'github', id: 'agent-bot' }, human: true, at: '', text: 'ScraperV3: repeated failure',
+      addressed: 'backlog', meta: { number: 374, isPr: false, kind: 'logs-triage' } }
+    // The agent's own account is off the allowed list, so only the triage row's unlisted-addressed cell can admit it.
+    expect(setup(observing({ workOpenIssues: true })).policy.gate(triage, thread(), []))
+      .toMatchObject({ admissible: false, reason: 'not_a_member' })
+    const opened = (part: Record<string, unknown>) => setup(observing({ workOpenIssues: true }, part, 'off')).policy
+    expect(opened({ admission: { 'logs-triage': { unlistedAddressed: 'explicit' } } }).gate(triage, thread(), [])).toMatchObject({ admissible: true,
+      strength: 'explicit', basis: { via: 'admission', cell: 'unlistedAddressed', row: 'logs-triage', addressed: 'backlog' } })
+    // Each row's explicit cell stays its own: opening one does not authorize the other.
+    expect(opened({ admission: { backlog: { unlistedAddressed: 'explicit' } } }).gate(triage, thread(), [])).toMatchObject({ admissible: false })
+    expect(opened({ admission: { 'logs-triage': { unlistedAddressed: 'explicit' } } })
+      .gate({ ...triage, meta: { number: 374, isPr: false, kind: 'backlog' } }, thread(), [])).toMatchObject({ admissible: false })
   })
 })

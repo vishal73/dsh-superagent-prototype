@@ -58,7 +58,7 @@ For an unlisted person, an explicit admission cell takes precedence even on a Th
 Each Source's Policy has an admission table. Its rows are receiving scopes:
 
 - **Telegram:** each configured chat, other chats the bot receives mentions from, and direct messages. Other chats are received only when **其他群** is set to **仅 @** on the Telegram card.
-- **GitHub:** new Issues, new pull requests, comments, open Issues offered from the backlog, and the default branch's CI.
+- **GitHub:** new Issues, new pull requests, comments, open Issues offered from the backlog, pre-authorized triage Issues and the default branch's CI.
 
 A row has up to three cells. Each cell decides whether a message becomes an explicit request, an inferred candidate or nothing:
 
@@ -74,7 +74,13 @@ Setting the unlisted-addressed cell to explicit lets anyone in that scope reques
 
 ### Open-Issue backlog
 
-With **Work through open Issues** switched on, the GitHub Source offers the agent open Issues, oldest first, a few at a time. The operator's switch is the address: each offer addresses the agent as `backlog`. An offer of an Issue opened by someone on the GitHub list is therefore that person's explicit request, and it works in every accept mode. An Issue opened by someone off the list uses the **Open Issues** row's unlisted-addressed cell, which ignores it by default. The Source never offers the agent's own Issues, so the agent cannot authorize its own work.
+With **Work through open Issues** switched on, the GitHub Source offers the agent open Issues, oldest first, a few at a time. The operator's switch is the address: each offer addresses the agent as `backlog`. An offer of an Issue opened by someone on the GitHub list is therefore that person's explicit request, and it works in every accept mode. An Issue opened by someone off the list uses the **Open Issues** row's unlisted-addressed cell, which ignores it by default. The Source never offers the agent's own Issues, so the agent cannot authorize its own work. The one exception is the pre-authorized triage class below.
+
+#### Pre-authorized triage
+
+The backlog plugin can be configured with labels that pre-authorize work the agent filed itself, such as `logs-triage`, the label the Logs Source puts on its diagnostic Issues. An Issue counts only when it is agent-filed **and** carries one of those labels; every other agent-filed Issue stays excluded, so the agent cannot create work for itself beyond the class the operator named.
+
+Such an offer takes the **Open Issues · log triage** admission row, not the **Open Issues** row. Its unlisted-addressed cell must be set to explicit for the work to run: that cell is the operator's standing authorization for the class. Because the rows are separate, opening the triage row cannot widen the authorization for any other sender or scope. The Trigger records the operator's standing authorization as a person's, while its actor stays the Issue's author, so the record shows what was actually filed.
 
 The Source does not offer an Issue that is held back:
 - it has a holding label, such as `blocked`, `on hold`, `waiting`, `needs decision`, `wontfix`, `duplicate` or `invalid`;

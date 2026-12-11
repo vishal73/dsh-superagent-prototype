@@ -38,12 +38,34 @@ export function backlogTriggerId (number) {
 export const githubChannel = (number, url) => ({ source: SOURCE, thread: `${SOURCE}:${number}`,
   address: { number: String(number), ...(url ? { url } : {}) } })
 
-/** The Trigger offering an open Issue: its author's request, addressed to the agent by the operator's backlog switch. */
-export function backlogTrigger (issue, agent, at) {
+/**
+ * The Trigger offering an open Issue: its author's request, addressed to the agent by the operator's backlog switch.
+ *
+ * `preAuthorized` marks an Issue the agent itself filed while carrying one of the labels the operator pre-authorized.
+ * Such an Issue cannot be its own author's request, so the Trigger records the operator's standing authorization as a
+ * person's (`human`) and takes the dedicated `logs-triage` admission row: the Policy's cell for that row decides
+ * whether it runs, and that cell never widens another sender's authorization.
+ */
+export function backlogTrigger (issue, agent, at, preAuthorized = false) {
   return { id: backlogTriggerId(issue.number), source: SOURCE, threads: [{ source: SOURCE, id: String(issue.number) }],
-    actor: { source: SOURCE, id: issue.user.login }, human: isHumanLogin(issue.user) && !sameName(issue.user.login, agent), at,
+    actor: { source: SOURCE, id: issue.user.login }, human: preAuthorized || (isHumanLogin(issue.user) && !sameName(issue.user.login, agent)), at,
     text: `${issue.title}\n\n${issue.body ?? ''}`, addressed: 'backlog',
-    channel: githubChannel(issue.number, issue.html_url), url: issue.html_url, meta: { number: issue.number, isPr: false, kind: 'backlog' } }
+    channel: githubChannel(issue.number, issue.html_url), url: issue.html_url,
+    meta: { number: issue.number, isPr: false, kind: preAuthorized ? 'logs-triage' : 'backlog' } }
+}
+
+/** An Issue's label names, whether GitHub returned them as strings or as objects. */
+export const labelsOf = issue => (issue.labels ?? []).map(item => typeof item === 'string' ? item : item?.name ?? '').filter(Boolean)
+
+/**
+ * Whether an Issue is agent-filed work the operator pre-authorized by label: it is the agent's own, and it carries one
+ * of the configured labels (matched without case). Every other agent-filed Issue stays excluded, so the agent cannot
+ * create work for itself beyond the class the operator named.
+ */
+export function preAuthorizedBy (issue, agent, labels) {
+  if (!labels.length || !sameName(issue.user.login, agent)) return false
+  const carried = labelsOf(issue).map(name => name.toLowerCase())
+  return labels.some(label => carried.includes(label.toLowerCase()))
 }
 
 /**
@@ -128,10 +150,11 @@ function waitsForPersonStage (ticket) {
  * Offers the oldest open Issues nothing holds back until `slots` backlog Issues are in hand: an Issue counts while its
  * offer waits for or is in an Eval, and while an open ticket that started from an offer works on it, not while that
  * ticket waits for a person. Lists the open Issues at most every {@link BACKLOG_INTERVAL_MS}, and only while a slot is
- * free. Skips pull requests, the agent's own Issues, an Issue with a ticket of its own, and an Issue offered before.
+ * free. Skips pull requests, an Issue with a ticket of its own, and an Issue offered before; it also skips the agent's
+ * own Issues unless one carries a label in `preAuthorized` (see {@link preAuthorizedBy}).
  * @returns the numbers of the Issues offered.
  */
-export async function pollBacklog (runtime, { slots, at, signal, logger }) {
+export async function pollBacklog (runtime, { slots, at, signal, logger, preAuthorized = [] }) {
   const { login } = runtime.deployment.github
   const { store } = runtime
   const threadOf = number => store.threads.get(`${SOURCE}:${number}`)
@@ -141,8 +164,11 @@ export async function pollBacklog (runtime, { slots, at, signal, logger }) {
     return !!thread && (thread.pending?.includes(id) || !!thread.evaluating?.triggerIds?.includes(id))
   }
   // A ticket that waits for a person, for an answer, a review or after a blocker, frees its slot so the next Issue moves on.
-  const working = store.tickets.open().filter(ticket => store.triggers.get(ticket.origin.triggerId)?.meta?.kind === 'backlog'
-    && !waitsForPersonStage(ticket)).length
+  const fromBacklog = ticket => {
+    const kind = store.triggers.get(ticket.origin.triggerId)?.meta?.kind
+    return kind === 'backlog' || kind === 'logs-triage'
+  }
+  const working = store.tickets.open().filter(ticket => fromBacklog(ticket) && !waitsForPersonStage(ticket)).length
   const stored = store.get(OFFERS_KEY)
   const waiting = (stored?.offered ?? []).filter(inEval)
   let free = slots - working - waiting.length
@@ -155,10 +181,14 @@ export async function pollBacklog (runtime, { slots, at, signal, logger }) {
   for (const issue of issues) {
     if (free <= 0) break
     if (signal?.aborted) throw new Error('github-backlog: stopped during the poll')
-    if (issue.pull_request || sameName(issue.user.login, login)) continue
+    if (issue.pull_request) continue
+    // The agent's own Issues are offered only for the pre-authorized label classes; every other one cannot authorize itself.
+    const own = sameName(issue.user.login, login)
+    const authorized = own && preAuthorizedBy(issue, login, preAuthorized)
+    if (own && !authorized) continue
     if (threadOf(issue.number)?.subscriptions?.length) continue
     if (store.triggers.get(backlogTriggerId(issue.number)) || heldBy(issue, open, login)) continue
-    await runtime.receive(backlogTrigger(issue, login, at))
+    await runtime.receive(backlogTrigger(issue, login, at, authorized))
     picked.push(issue.number)
     if (inEval(issue.number)) { waiting.push(issue.number); free -= 1 }
   }
