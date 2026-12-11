@@ -427,6 +427,7 @@ Some generic modules still refer directly to GitHub or Telegram:
 | `tests/bundle-patch.spec.ts` | The bundle's patch, read as DeepSeek Harness reads it, and the agent preset of Executor Sessions it defines |
 | `tests/codex-plugin.spec.ts` | The Codex plugin under `plugins/dsh-plugin-codex`: its bundle layer, model shorthands, the headless argv, and the `codex` tool's registration and input checks |
 | `tests/github-backlog-plugin.spec.ts` | The open-Issue backlog plugin under `plugins/dsh-plugin-github-backlog`: its bundle layer, holding rules, Trigger shape and ID, and slot accounting |
+| `tests/prompt-speed-plugin.spec.ts` | The prompt-speed plugin under `plugins/dsh-plugin-prompt-speed`: cached input subtracted from the prompt rate, the transcript fallback, formatting, and the composer dock registration |
 | `tests/model-fallback.spec.ts` | The fallback order (Codex, DeepSeek, local Strata): which provider a request uses, when a quota or credential failure retries the step, and when the cooldown re-probes Codex |
 | `tests/provider-failure.spec.ts` | Which failures mean a provider cannot answer (quota, rejected credential) and which stay transient, and the `turn/end` shape that reports one |
 | `tests/effects.spec.ts` | The effect queue: coalescing, limits, retries with backoff, health and shutdown |
