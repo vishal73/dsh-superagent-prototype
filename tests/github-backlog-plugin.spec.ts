@@ -36,7 +36,8 @@ interface Trigger {
 }
 interface Backlog {
   OFFERS_KEY: string
-  backlogTriggerId: (number: number) => string
+  ATTEMPTS_KEY: string
+  backlogTriggerId: (number: number, attempt?: number) => string
   backlogTrigger: (issue: Issue, agent: string, at: string, preAuthorized?: boolean) => Trigger
   heldBy: (issue: Issue, open: Set<number>, agent: string) => string | undefined
   labelsOf: (issue: Issue) => string[]
@@ -54,9 +55,10 @@ const issue = (number: number, fields: Partial<Issue> = {}): Issue => ({ number,
   user: { login: 'carol', type: 'User' }, ...fields })
 
 /** A stand-in for dsh-superagent's Runtime: only what the poll reads, with a gh listing that records its own arguments. */
-function runtimeFor (options: { issues: unknown[]; login?: string; tickets?: Record<string, unknown>[]; threads?: Record<string, any>; triggers?: Record<string, any> }) {
+function runtimeFor (options: { issues: unknown[]; login?: string; tickets?: Record<string, unknown>[]; threads?: Record<string, any>; triggers?: Record<string, any>; decisions?: Record<string, unknown[]> }) {
   const threads: Record<string, any> = options.threads ?? {}
   const triggers: Record<string, any> = options.triggers ?? {}
+  const decisions: Record<string, unknown[]> = options.decisions ?? {}
   const state = new Map<string, unknown>()
   const received: Trigger[] = []
   const listings: string[] = []
@@ -67,7 +69,8 @@ function runtimeFor (options: { issues: unknown[]; login?: string; tickets?: Rec
       set: (key: string, value: unknown) => { if (value === undefined) state.delete(key); else state.set(key, value) },
       threads: { get: (key: string) => threads[key] },
       tickets: { open: () => options.tickets ?? [] },
-      triggers: { get: (id: string) => triggers[id] }
+      triggers: { get: (id: string) => triggers[id] },
+      decisions: { byThread: (key: string) => decisions[key] ?? [] }
     },
     commands: { withSignal: () => ({ api: async (path: string, ...flags: string[]) => {
       listings.push([path, ...flags].join(' '))
@@ -76,12 +79,13 @@ function runtimeFor (options: { issues: unknown[]; login?: string; tickets?: Rec
     // The Engine records the offer on its Thread before the next slot is counted.
     receive: async (trigger: Trigger) => {
       received.push(trigger)
+      triggers[trigger.id] = trigger
       const key = `github:${String(trigger.meta.number)}`
       threads[key] = { ...(threads[key] ?? { subscriptions: [] }), pending: [trigger.id] }
       return 'stored'
     }
   }
-  return { runtime, received, listings, state }
+  return { runtime, received, listings, state, threads, decisions }
 }
 
 it('ships a bundle layer that mounts the backlog plugin', () => {
@@ -168,18 +172,58 @@ it('lists the open Issues at most once per interval, through the state key the b
 })
 
 it('counts a working Ticket against its slot and frees it when the Ticket waits for a person', async () => {
-  const triggers = { 'trigger-1': { meta: { kind: 'backlog' } } }
+  // Each runtime gets its own offer store: an offer recorded by one poll would otherwise block the next fixture.
+  const triggers = () => ({ 'trigger-1': { meta: { kind: 'backlog' } } })
   const ticket = (fields: Record<string, unknown>) => ({ id: 'ticket-1', origin: { triggerId: 'trigger-1', triggerIds: [] },
     assignments: [], inputs: [], ...fields })
-  const working = runtimeFor({ issues: [issue(8)], triggers, tickets: [ticket({ assignments: [{ id: 'a1', state: 'running' }] })] })
+  const working = runtimeFor({ issues: [issue(8)], triggers: triggers(), tickets: [ticket({ assignments: [{ id: 'a1', state: 'running' }] })] })
   expect(await backlog.pollBacklog(working.runtime, { slots: 1, at: '2026-12-08T00:00:00.000Z' })).toEqual([])
   expect(working.listings).toHaveLength(0)
   // A question for a person, a ready report for review or a blocker with no newer human message frees the slot.
   for (const fields of [{ attention: { id: 'a1', question: 'Stack or hide?' } }, { delivery: { error: 'x', at: '2026-12-08T00:00:00.000Z' } },
     { assignments: [{ id: 'a1', state: 'ended', report: { state: 'ready', at: '2026-12-08T00:00:00.000Z' } }] }]) {
-    const waiting = runtimeFor({ issues: [issue(8)], triggers, tickets: [ticket(fields)] })
+    const waiting = runtimeFor({ issues: [issue(8)], triggers: triggers(), tickets: [ticket(fields)] })
     expect(await backlog.pollBacklog(waiting.runtime, { slots: 1, at: '2026-12-08T00:00:00.000Z' })).toEqual([8])
   }
+})
+
+it('retries an offer whose Eval timed out, with a fresh Trigger after the backoff, and never after a decision', async () => {
+  const lost = runtimeFor({ issues: [issue(340, { labels: [{ name: 'enhancement' }] })] })
+  expect(await backlog.pollBacklog(lost.runtime, { slots: 1, at: '2026-12-12T00:00:00.000Z' })).toEqual([340])
+  const first = lost.received[0]!
+  // The Eval ends `unavailable`: the router never decided, so the offer was lost rather than refused.
+  lost.threads['github:340'] = { ...lost.threads['github:340'], pending: [], evaluating: undefined }
+  lost.decisions['github:340'] = [{ kind: 'unavailable', triggerIds: [first.id], at: '2026-12-12T00:06:00.000Z' }]
+  expect(await backlog.pollBacklog(lost.runtime, { slots: 1, at: '2026-12-12T00:10:00.000Z' })).toEqual([])
+  expect(lost.received).toHaveLength(1)
+  // After the backoff the next attempt uses a fresh Trigger ID, because the Engine would reject the old one as a duplicate.
+  expect(await backlog.pollBacklog(lost.runtime, { slots: 1, at: '2026-12-12T00:17:00.000Z' })).toEqual([340])
+  expect(lost.received).toHaveLength(2)
+  expect(lost.received[1]!.id).toBe(backlog.backlogTriggerId(340, 1))
+  expect(lost.received[1]!.id).not.toBe(first.id)
+  expect(lost.state.get(backlog.ATTEMPTS_KEY)).toEqual({ 340: { attempt: 1, offeredAt: '2026-12-12T00:17:00.000Z' } })
+  // An offer the router ignored is a decision to respect: no retry, ever.
+  const ignored = runtimeFor({ issues: [issue(340)], decisions: { 'github:340': [{ kind: 'ignore', triggerIds: [backlog.backlogTriggerId(340)], at: '2026-12-12T00:06:00.000Z' }] },
+    triggers: { [backlog.backlogTriggerId(340)]: { id: backlog.backlogTriggerId(340) } } })
+  expect(await backlog.pollBacklog(ignored.runtime, { slots: 1, at: '2026-12-12T02:00:00.000Z' })).toEqual([])
+  expect(ignored.received).toEqual([])
+})
+
+it('stops retrying an Issue after its last attempt', async () => {
+  const id = backlog.backlogTriggerId(340, 2)
+  const runtime = runtimeFor({ issues: [issue(340)], triggers: { [id]: { id } },
+    decisions: { 'github:340': [{ kind: 'unavailable', triggerIds: [id], at: '2026-12-12T00:06:00.000Z' }] } })
+  ;(runtime.state as Map<string, unknown>).set(backlog.ATTEMPTS_KEY, { 340: { attempt: 2, offeredAt: '2026-12-12T00:00:00.000Z' } })
+  expect(await backlog.pollBacklog(runtime.runtime, { slots: 1, at: '2026-12-12T02:00:00.000Z' })).toEqual([])
+  expect(runtime.received).toEqual([])
+})
+
+it('does not retry an offer it did not make', async () => {
+  // An offer left behind by the built-in poller has no attempt record here, so it stays offered-before, as before.
+  const runtime = runtimeFor({ issues: [issue(340)], triggers: { [backlog.backlogTriggerId(340)]: { id: backlog.backlogTriggerId(340) } },
+    decisions: { 'github:340': [{ kind: 'unavailable', triggerIds: [backlog.backlogTriggerId(340)], at: '2026-12-12T00:06:00.000Z' }] } })
+  expect(await backlog.pollBacklog(runtime.runtime, { slots: 1, at: '2026-12-12T02:00:00.000Z' })).toEqual([])
+  expect(runtime.received).toEqual([])
 })
 
 it('validates its optional config overrides', () => {

@@ -107,7 +107,8 @@ github-backlog: offered #51
 
 `dsh`'s log for the profile carries those lines. The state is visible in the deployment's SQLite store under the
 `github-backlog-offers` key: `checkedAt` is the last listing, and `offered` the Issue numbers whose offer still waits
-for or is in an Eval. The plugin has no health entry of its own in the panel; failures go to the log, because the
+for or is in an Eval. `github-backlog-attempts` records the attempt each offered Issue is on, so a timed-out offer can
+be retried. The plugin has no health entry of its own in the panel; failures go to the log, because the
 `github` health entry belongs to the Source.
 
 ## Limits
@@ -115,9 +116,12 @@ for or is in an Eval. The plugin has no health entry of its own in the panel; fa
 - The holding rules and the Trigger ID are a mirror of dsh-superagent's `src/sources/github-backlog.ts`. If that file
   changes, update `src/backlog.js` with it; the ID mirror matters most, because a different ID would let the same Issue
   be offered twice.
-- An offer that ends without a Ticket (its Eval timed out while the main Session was busy) still blocks that Issue,
-  because the plugin and the built-in poller both treat an existing offer Trigger as "offered before". A person's
-  mention on the Issue retries it.
+- An offer whose Eval timed out is retried: after a 10-minute backoff the plugin offers the Issue again with a fresh
+  Trigger ID, up to three attempts, recorded under `github-backlog-attempts`. The Engine would reject a repeated
+  Trigger ID as a duplicate, so the retry needs its own. An offer the main Session or a person ignored, accepted or
+  stopped is a decision and is never retried.
+- Offers made before this rule existed, or by the built-in poller, have no attempt record and stay "offered before";
+  a person's mention on the Issue is what retries one.
 - Blocked work asks where the Ticket started unless the Telegram Source's **Chat for questions** is set. That setting
   and the answer routing belong to `dsh-superagent`, not to this plugin.
 - It does not merge pull requests, close Issues or change the Policy. A Ticket it starts ends as any other Ticket does,

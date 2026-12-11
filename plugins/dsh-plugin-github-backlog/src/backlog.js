@@ -14,6 +14,12 @@ import { createHash } from 'node:crypto'
 export const OFFERS_KEY = 'github-backlog-offers'
 /** How often the open Issues are listed while a slot is free (the built-in `BACKLOG_INTERVAL_MS`). */
 export const BACKLOG_INTERVAL_MS = 5 * 60_000
+/** Store key this plugin owns: the attempt each offered Issue is on, so a lost offer can be retried with a fresh Trigger. */
+export const ATTEMPTS_KEY = 'github-backlog-attempts'
+/** Attempts one Issue may get: its first offer and two retries after a timed-out one. */
+export const MAX_ATTEMPTS = 3
+/** How long a timed-out offer waits before its next attempt, so a busy main Session can drain first. */
+export const RETRY_AFTER_MS = 10 * 60_000
 /** Labels that hold an Issue back: it waits on something or someone, or is not work. */
 export const HELD_LABEL = /\b(blocked|on[ -]?hold|waiting|wontfix|won'?t[ -]fix|duplicate|invalid|needs[ -](decision|info|design|discussion))\b/i
 /** A dependency written in an Issue's body on another Issue or PR, such as "Depends on #12" or "Blocked by #12". */
@@ -30,8 +36,9 @@ export const isHumanLogin = user => !/\[bot\]$/.test(user.login) && (!user.type 
  * SHA-256 over the JSON argument list, first 32 hex characters. The built-in poller and this plugin must agree on it,
  * because an existing Trigger ID is what keeps an Issue from being offered again.
  */
-export function backlogTriggerId (number) {
-  return createHash('sha256').update(JSON.stringify(['github-backlog', String(number)])).digest('hex').slice(0, 32)
+export function backlogTriggerId (number, attempt = 0) {
+  const values = attempt > 0 ? ['github-backlog-retry', String(number), String(attempt)] : ['github-backlog', String(number)]
+  return createHash('sha256').update(JSON.stringify(values)).digest('hex').slice(0, 32)
 }
 
 /** The GitHub Channel of an Issue: what its replies use and what the Executor binds its pull request to. */
@@ -46,8 +53,8 @@ export const githubChannel = (number, url) => ({ source: SOURCE, thread: `${SOUR
  * person's (`human`) and takes the dedicated `logs-triage` admission row: the Policy's cell for that row decides
  * whether it runs, and that cell never widens another sender's authorization.
  */
-export function backlogTrigger (issue, agent, at, preAuthorized = false) {
-  return { id: backlogTriggerId(issue.number), source: SOURCE, threads: [{ source: SOURCE, id: String(issue.number) }],
+export function backlogTrigger (issue, agent, at, preAuthorized = false, attempt = 0) {
+  return { id: backlogTriggerId(issue.number, attempt), source: SOURCE, threads: [{ source: SOURCE, id: String(issue.number) }],
     actor: { source: SOURCE, id: issue.user.login }, human: preAuthorized || (isHumanLogin(issue.user) && !sameName(issue.user.login, agent)), at,
     text: `${issue.title}\n\n${issue.body ?? ''}`, addressed: 'backlog',
     channel: githubChannel(issue.number, issue.html_url), url: issue.html_url,
@@ -158,9 +165,12 @@ export async function pollBacklog (runtime, { slots, at, signal, logger, preAuth
   const { login } = runtime.deployment.github
   const { store } = runtime
   const threadOf = number => store.threads.get(`${SOURCE}:${number}`)
+  const attempts = { ...(store.get(ATTEMPTS_KEY) ?? {}) }
+  const attemptOf = number => Number.isInteger(attempts[number]?.attempt) ? attempts[number].attempt : undefined
+  const offerId = number => backlogTriggerId(number, attemptOf(number) ?? 0)
   const inEval = number => {
     const thread = threadOf(number)
-    const id = backlogTriggerId(number)
+    const id = offerId(number)
     return !!thread && (thread.pending?.includes(id) || !!thread.evaluating?.triggerIds?.includes(id))
   }
   // A ticket that waits for a person, for an answer, a review or after a blocker, frees its slot so the next Issue moves on.
@@ -187,11 +197,41 @@ export async function pollBacklog (runtime, { slots, at, signal, logger, preAuth
     const authorized = own && preAuthorizedBy(issue, login, preAuthorized)
     if (own && !authorized) continue
     if (threadOf(issue.number)?.subscriptions?.length) continue
-    if (store.triggers.get(backlogTriggerId(issue.number)) || heldBy(issue, open, login)) continue
-    await runtime.receive(backlogTrigger(issue, login, at, authorized))
+    if (heldBy(issue, open, login)) continue
+    const attempt = attemptOf(issue.number)
+    const id = backlogTriggerId(issue.number, attempt ?? 0)
+    if (store.triggers.get(id)) {
+      // Only an offer this plugin made is retried; one whose Eval timed out gets a fresh Trigger after the backoff.
+      const next = retryAttempt(store, issue.number, attempt, id, at)
+      if (next === undefined) continue
+      await runtime.receive(backlogTrigger(issue, login, at, authorized, next))
+      attempts[issue.number] = { attempt: next, offeredAt: at }
+      logger?.info(`github-backlog: retrying #${issue.number}, attempt ${next + 1} after a timed-out offer`)
+      picked.push(issue.number)
+      if (inEval(issue.number)) { waiting.push(issue.number); free -= 1 }
+      continue
+    }
+    await runtime.receive(backlogTrigger(issue, login, at, authorized, attempt ?? 0))
+    attempts[issue.number] = { attempt: attempt ?? 0, offeredAt: at }
     picked.push(issue.number)
     if (inEval(issue.number)) { waiting.push(issue.number); free -= 1 }
   }
+  // Forget Issues that are no longer open, so the record stays small.
+  for (const number of Object.keys(attempts)) if (!open.has(Number(number))) delete attempts[number]
+  store.set(ATTEMPTS_KEY, attempts)
   store.set(OFFERS_KEY, { checkedAt: at, offered: waiting })
   return picked
+}
+
+/**
+ * The attempt to retry a lost offer with, or undefined when it must not be retried: only an offer this plugin recorded
+ * is retried, only while attempts remain, and only after its Eval ended `unavailable` and the backoff passed. An
+ * accepted, ignored or stopped offer is a decision to respect, and an Eval still running is not lost yet.
+ */
+function retryAttempt (store, number, attempt, id, at) {
+  if (attempt === undefined || attempt >= MAX_ATTEMPTS - 1) return undefined
+  const decisions = store.decisions.byThread(`${SOURCE}:${number}`)
+  const decision = decisions.find(item => (item.triggerIds ?? []).includes(id))
+  if (!decision || decision.kind !== 'unavailable') return undefined
+  return Date.parse(at) - Date.parse(decision.at) >= RETRY_AFTER_MS ? attempt + 1 : undefined
 }
