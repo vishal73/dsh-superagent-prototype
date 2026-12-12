@@ -375,7 +375,7 @@ Some generic modules still refer directly to GitHub or Telegram:
 | `src/sources/telegram-loops.ts` | The Telegram loop: `getUpdates` long polling, the stored offset, backoff and health |
 | `src/sources/telegram-channel.ts` | The Telegram Channel: replies under the message and in its topic, `sent` or `gone`, and message links |
 | `src/sources/telegram-read.ts` | The bounded in-memory message cache and `telegramThreadContext`, which gives an assessment the Thread this process received |
-| `src/sources/logs.ts` | The Logs kind and plugin entry, exported as `./logs-watch`: the hourly scan of configured log files, the memory file every candidate carries, and the Telegram notices for a completed ticket and for a service that stops writing logs |
+| `src/sources/logs.ts` | The Logs kind and plugin entry, exported as `./logs-watch`: the scheduled scan of configured log files, the memory file every candidate carries, and the Telegram notices for a completed ticket and for a service that stops writing logs |
 | `src/sources/logs-read.ts` | Reading a log file after its cursor (`newestWrite` for the idle check): severity filtering, secret redaction, and the normalized signature that groups repeated records |
 | `src/sources/admission-context.ts` | The bounded window an assessment starts from: the first pages of a Trigger's Thread, read through its kind, and the messages around the Trigger |
 | `src/sources/telegram.ts` | The Telegram kind and plugin entry, exported as `./telegram-watch`: a bot whose token is read from `TELEGRAM_BOT_TOKEN`, never from settings |

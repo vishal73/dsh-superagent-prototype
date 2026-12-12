@@ -108,7 +108,7 @@ phone.
 - **GitHub source**: watches `vishal73/product-finder-v2` notifications of
   `@vis-yadav`; the agent comments, commits and opens pull requests as
   `vis-yadav`, so a mention of that account is what starts work.
-- **Logs source** (optional, off by default): once an hour it tails the service
+- **Logs source** (optional, off by default): once a day it tails the service
   log files the Logs settings name, groups warnings and errors by signature,
   and treats a signature that repeats at least `repeatThreshold` times since
   its last report as an inferred candidate, so an error that appears once an

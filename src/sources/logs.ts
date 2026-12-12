@@ -1,4 +1,4 @@
-/** Logs Source kind definition, hourly scan loop, memory file, and Cordis plugin entry. */
+/** Logs Source kind definition, scheduled scan loop, memory file, and Cordis plugin entry. */
 import type { Context } from '@deepseek-ai/cordis'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
@@ -26,7 +26,7 @@ export const LogsConfigSchema = z.object({
   memory: z.string().trim().max(500).default(''),
   /** Repository that receives the issues; empty means the deployment's own repository. */
   issueRepository: z.string().trim().regex(/^([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)?$/, 'owner/name').default(''),
-  intervalSeconds: z.number().int().min(300).max(86_400).default(3600),
+  intervalSeconds: z.number().int().min(300).max(86_400).default(86_400),
   lookbackMinutes: z.number().int().min(5).max(1440).default(60),
   repeatThreshold: z.number().int().min(2).max(1000).default(3),
   recheckHours: z.number().int().min(1).max(720).default(72),
@@ -142,11 +142,11 @@ function collect(groups: Map<string, Repeated>, service: string, path: string, o
   group.last = observation.at > group.last ? observation.at : group.last
   if (group.samples.length < SAMPLE_LIMIT) group.samples.push(observation.sample.slice(0, SAMPLE_CHARS))
 }
-/** The outcome of one hourly scan, shown on the Source page. */
+/** The outcome of one scan, shown on the Source page. */
 export interface LogsRound { scanned: number; repeated: number; reported: number; warnings: string[] }
 
 /**
- * One hourly scan: reads every configured file after its cursor, groups the new warnings and errors by signature, records
+ * One scheduled scan: reads every configured file after its cursor, groups the new warnings and errors by signature, records
  * how often each repeats, and hands the Engine one Trigger per signature that reached the threshold and is due.
  * Per-file failures are warnings that leave the other files read; a scan with nothing readable throws.
  */
@@ -187,7 +187,7 @@ export async function pollLogs(ctx: SourceContext, signal: AbortSignal): Promise
   }
   if (!readable && config.sources.length) throw new Error(warnings.join('; ') || 'No log file could be read')
   const all = [...groups.values()].sort((a, b) => b.count - a.count || a.signature.localeCompare(b.signature))
-  // Every observed signature carries its history forward. A signature that appears once an hour repeats just as one that
+  // Every observed signature carries its history forward. A signature that appears once a scan repeats just as one that
   // appears three times in one scan, so what counts is the occurrences accumulated since its last report.
   for (const group of all) {
     const previous = stored[group.fingerprint]
@@ -201,7 +201,7 @@ export async function pollLogs(ctx: SourceContext, signal: AbortSignal): Promise
     const finding = stored[group.fingerprint]!
     if (ignore.some(pattern => pattern.test(group.signature))) continue
     if (report.length >= config.maxReportsPerRun) continue
-    // One ticket per signature per recheck window keeps a persistent error from filing an issue every hour.
+    // One ticket per signature per recheck window keeps a persistent error from filing an issue every scan.
     if (finding.reportedAt && now - Date.parse(finding.reportedAt) < config.recheckHours * 3_600_000) continue
     const trigger = logsTrigger({ fingerprint: group.fingerprint, finding, count: group.count, severity: severityOf(group.level),
       service: group.service, path: group.path, samples: group.samples, threshold: config.repeatThreshold,
@@ -317,11 +317,11 @@ const FIELDS: SourceKind<LogsConfig>['fields'] = [
   { key: 'issueRepository', type: 'text', advanced: true, pattern: '[A-Za-z0-9_.\\-]+/[A-Za-z0-9_.\\-]+', label: { zh: 'Issue 仓库', en: 'Issue repository' },
     hint: { zh: '诊断完成后在这些仓库里建 issue；留空用部署配置的仓库。', en: 'Issues are created in this repository after a diagnosis; empty uses the deployment\'s repository.' } },
   { key: 'intervalSeconds', type: 'number', advanced: true, min: 300, max: 86_400, label: { zh: '扫描间隔 / 秒', en: 'Scan interval / seconds' },
-    hint: { zh: '默认每小时一次。', en: 'The default is once an hour.' } },
+    hint: { zh: '默认每天一次。', en: 'The default is once a day.' } },
   { key: 'lookbackMinutes', type: 'number', advanced: true, min: 5, max: 1440, label: { zh: '首次回看 / 分钟', en: 'First lookback / minutes' },
     hint: { zh: '第一次读取每个文件时，只算这段时间之后的记录；之后从上次读到的位置继续。', en: 'A first read counts only the records inside this window; later reads continue from where the last one stopped.' } },
   { key: 'repeatThreshold', type: 'number', advanced: true, min: 2, max: 1000, label: { zh: '重复几次算重复错误', en: 'Occurrences before a signature repeats' },
-    hint: { zh: '同一签名自上次报告以来累计出现这么多次，才成为候选；每小时一次的错误也会累计。', en: 'A signature must appear this many times since its last report to become a candidate; one occurrence an hour accumulates too.' } },
+    hint: { zh: '同一签名自上次报告以来累计出现这么多次，才成为候选；每次扫描出现一次的错误也会累计。', en: 'A signature must appear this many times since its last report to become a candidate; one occurrence per scan accumulates too.' } },
   { key: 'recheckHours', type: 'number', advanced: true, min: 1, max: 720, label: { zh: '再次报告的间隔 / 小时', en: 'Hours before reporting a signature again' },
     hint: { zh: '已经在 issue 里的错误持续出现时，这段时间内不再建新工单。', en: 'An error that keeps recurring after it was reported files no new ticket within this period.' } },
   { key: 'idleMinutes', type: 'number', advanced: true, min: 0, max: 1440, label: { zh: '静默提醒 / 分钟', en: 'Idle notice / minutes' },
@@ -334,19 +334,19 @@ const FIELDS: SourceKind<LogsConfig>['fields'] = [
   { key: 'maxReportsPerRun', type: 'number', advanced: true, min: 1, max: 20, label: { zh: '每次最多报告几个', en: 'Reports per scan at most' },
     hint: { zh: '一次扫描最多开几个工单，按出现次数从多到少。', en: 'How many tickets one scan opens at most, most frequent first.' } },
   { key: 'maxReadBytes', type: 'number', advanced: true, min: 65_536, max: 67_108_864, label: { zh: '每次最多读 / 字节', en: 'Bytes read per scan at most' },
-    hint: { zh: '一次读取每个文件的上限；更多的留给下一次，避免拖住每小时扫描。', en: 'How much of each file one scan reads; the rest is left for the next scan so the hourly loop stays short.' } },
+    hint: { zh: '一次读取每个文件的上限；更多的留给下一次，避免拖住每次扫描。', en: 'How much of each file one scan reads; the rest is left for the next scan, so each scan stays short.' } },
   { key: 'failuresBeforeError', type: 'number', advanced: true, min: 1, max: 20, label: { zh: '连续失败几次后报异常', en: 'Failed scans before reporting an error' },
     hint: { zh: '一次文件读失败会在下一次重试；所有文件都读不了才按连续失败计数。', en: 'A failed file read is retried by the next scan; consecutive failures count only when no file could be read.' } },
 ]
 
 /**
- * The Logs Source: service log files scanned hourly for warnings and errors, a signature that repeats becoming an inferred
+ * The Logs Source: service log files scanned on a schedule for warnings and errors, a signature that repeats becoming an inferred
  * candidate whose ticket diagnoses it. It has no Channel and no sender, so it neither replies nor makes an explicit request.
  */
 export const logsKind: SourceKind<LogsConfig> = {
   kind: SOURCE,
   title: { zh: '日志', en: 'Logs' },
-  description: { zh: '每小时读取这些服务的日志文件，按签名统计告警和错误；重复出现的错误成为候选工单，由执行器按 diagnose 技能诊断、开 GitHub issue，并把新发现写回记忆文件。', en: 'Reads these services\' log files every hour and counts warnings and errors by signature; a repeated error becomes a candidate ticket, which an Executor diagnoses with the diagnose skill, files as a GitHub issue, and records what it found in the memory file.' },
+  description: { zh: '每天读取这些服务的日志文件，按签名统计告警和错误；重复出现的错误成为候选工单，由执行器按 diagnose 技能诊断、开 GitHub issue，并把新发现写回记忆文件。', en: 'Reads these services\' log files once a day and counts warnings and errors by signature; a repeated error becomes a candidate ticket, which an Executor diagnoses with the diagnose skill, files as a GitHub issue, and records what it found in the memory file.' },
   schema: LogsConfigSchema,
   fields: FIELDS,
   health: ['logs'],
@@ -414,6 +414,6 @@ async function watch(ctx: SourceContext, signal: AbortSignal): Promise<void> {
       const failed = scanFailure(failures, config?.failuresBeforeError ?? 1, error)
       if (!signal.aborted && failed) ctx.report('logs', failed)
     }
-    await pause(Math.min(TICK_MS, Math.max(1, (ctx.config<LogsConfig>(SOURCE)?.intervalSeconds ?? 3600) * 1000)), signal)
+    await pause(Math.min(TICK_MS, Math.max(1, (ctx.config<LogsConfig>(SOURCE)?.intervalSeconds ?? 86_400) * 1000)), signal)
   }
 }

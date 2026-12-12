@@ -3,7 +3,7 @@ name: dsh-superagent-logs
 description: Diagnose a repeated log signature, prove its cause, reproduce it, and file a GitHub issue with how to verify the fix.
 ---
 
-A Logs ticket is one log signature that repeated in the hourly scan. Its trigger names the service, the log file, the
+A Logs ticket is one log signature that repeated in the latest scan. Its trigger names the service, the log file, the
 signature, the occurrence count and the fingerprints. It is not a request from a person: nobody is waiting on a
 conversation, and the deliverable is a diagnostic issue, not a code change.
 

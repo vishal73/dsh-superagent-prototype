@@ -188,7 +188,7 @@ describe('logs source', () => {
     expect(again.id).not.toBe(trigger.id)
     expect(again.meta.fingerprint).toBe(trigger.meta.fingerprint)
   })
-  it('accumulates a signature that appears once an hour until it reaches the threshold', async () => {
+  it('accumulates a signature that appears once per scan until it reaches the threshold', async () => {
     const h = host({ repeatThreshold: 3, recheckHours: 24 })
     for (let scan = 0; scan < 2; scan++) {
       appendFileSync(h.file, warn('slow query') + '\n')
