@@ -67,10 +67,10 @@ All panel API calls need `x-orchestrator-request: 1` and a loopback or trusted h
 
 ### Tailnet access for mobile
 
-The panel also answers on the tailnet at `http://vishal.taile57eb7.ts.net:3082/`, so a
+The panel also answers on the tailnet at `https://vishal.taile57eb7.ts.net:3082/`, so a
 phone on Tailscale needs no tunnel. `tailscale serve` proxies that name to the loopback
 panel, which keeps the Web server on `127.0.0.1` and keeps the management routes'
-loopback-only guard satisfied. Three pieces make it work:
+loopback-only guard satisfied. Four pieces make it work:
 
 1. The launcher passes `--trusted-host vishal.taile57eb7.ts.net` to `dsh`, because
    `dsh web` refuses an untrusted Host on its own `/api` routes. The flag feeds the
@@ -80,23 +80,31 @@ loopback-only guard satisfied. Three pieces make it work:
    `http` or `https` Origin naming it; loopback stays accepted and every other
    authority is still 403. The launcher needs both: `--trusted-host` for the harness
    shell's `/api`, the variable for the panel's `/orchestrator/api`.
-3. `tailscale serve` publishes the name:
+3. HTTPS Certificates are enabled for the tailnet, so `tailscale serve` publishes the
+   name over HTTPS:
 
 ```powershell
-tailscale serve --bg --http=3082 http://127.0.0.1:3082
+tailscale serve --bg --https=3082 http://127.0.0.1:3082
 tailscale serve status
-tailscale serve --http=3082 off   # stop publishing
+tailscale serve --https=3082 off   # stop publishing
 ```
 
-The tailnet cannot issue TLS certificates (`tailscale cert` answers "your Tailscale
-account does not support getting TLS certs"), so this is plain HTTP carried inside
-WireGuard. Enable HTTPS Certificates in the admin console and switch to `--https=443`
-once that changes. Open the token URL printed in the log: the token query creates the
-browser session, and a plain `/` answers 401.
+   The port is HTTPS-only now: a plain HTTP request to 3082 gets a 400 from the TLS
+   listener. Funnel is not enabled; `tailscale serve status` says tailnet only.
+4. [`scripts/tailnet-owner-auth.mjs`](scripts/tailnet-owner-auth.mjs) is a profile
+   plugin: the profile's `cordis.patch.yml` inserts it and passes the allowed login
+   and Host. It registers a `connection.authentication` provider. Tailscale Serve
+   strips any client-supplied identity headers and sets `Tailscale-User-Login` only
+   for tailnet traffic. When that login is `vishalyadav733@gmail.com` and the Host
+   is `vishal.taile57eb7.ts.net`, the provider returns the shared owner Peer, so a
+   tailnet browser opens the app without a token or cookie. Loopback, every other
+   Host and every other login keep the normal token / pairing auth (loopback `/`
+   still answers 401). Remove the row, then save the patch (hot reload) or restart,
+   to restore the token gate.
 
-Anyone who can reach the tailnet and holds the token can drive the agent. Keep the
-tailnet to the operator's own devices, or add an ACL that limits `tcp:3082` to the
-phone.
+Anyone who can reach the tailnet with the owner's Tailscale login can drive the
+agent without a token. Keep the tailnet to the operator's own devices, or add an
+ACL that limits `tcp:3082` to the phone.
 
 ## What it does
 
