@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Peak-hours indicator",
+    "description": "Shows the Heroicons chevron double up with a visible “Peak hours” label beside the workspace and mode controls on new chats during peak hours: 01:00–04:00 and 06:00–10:00 UTC, Monday through Friday, excluding official mainland Chinese public holidays. Holiday exclusions cover 2025–2027; outside that range the indicator stays hidden until the holiday list is updated. Hovering shows a reminder that off-peak rates are half of peak rates. DSH renders this row while a blank Session exists. The plugin makes no network requests and does not calculate or change billing."
+  }
+}

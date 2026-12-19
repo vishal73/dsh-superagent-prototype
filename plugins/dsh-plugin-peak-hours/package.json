@@ -1,0 +1,45 @@
+{
+  "name": "dsh-plugin-peak-hours",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shows the Heroicons chevron double up beside the workspace and mode controls on new chats during peak hours.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./client": "./src/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "src/index.js",
+    "src/client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md",
+    "tests/plugin.test.mjs"
+  ],
+  "keywords": [
+    "dsh-plugin"
+  ],
+  "engines": {
+    "dsh": "^0.2.3-alpha.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test tests/plugin.test.mjs"
+  }
+}
