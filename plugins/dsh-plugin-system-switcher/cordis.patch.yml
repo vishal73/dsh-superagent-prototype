@@ -1,0 +1,3 @@
+- insert:
+    - id: system-switcher
+      name: dsh-plugin-system-switcher

@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en" data-platform="darwin">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>System switcher behavior harness</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --dsw-alias-bg-base: #f4f5f8;
+      --dsw-alias-bg-layer-1: #f8f9fb;
+      --dsw-alias-bg-layer-2: #edf0f5;
+      --dsw-alias-bg-overlay: #ffffff;
+      --dsw-alias-border-l1: #e2e5ec;
+      --dsw-alias-border-l2: #c5cad8;
+      --dsw-alias-brand-primary: #4d6bfe;
+      --dsw-alias-label-primary: #181c28;
+      --dsw-alias-label-secondary: #5a6375;
+      --dsw-alias-label-primary-inverted: #ffffff;
+      --dsw-alias-state-error-primary: #c6383f;
+      --dsw-alias-state-success-primary: #08765b;
+      --dsw-specific-sidebar-fill: #f0f1f5;
+      --dsw-radius-sm: 6px;
+      --dsw-radius-md: 8px;
+      --dsw-radius-lg: 14px;
+      --dsw-elevation-prominent: 0 12px 32px rgba(17, 24, 39, 0.18);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --dsw-alias-bg-base: #14161b;
+        --dsw-alias-bg-layer-1: #191c23;
+        --dsw-alias-bg-layer-2: #252a35;
+        --dsw-alias-bg-overlay: #20242d;
+        --dsw-alias-border-l1: #343a48;
+        --dsw-alias-border-l2: #4b5465;
+        --dsw-alias-brand-primary: #8198ff;
+        --dsw-alias-label-primary: #f0f2f7;
+        --dsw-alias-label-secondary: #a8b0c0;
+        --dsw-alias-label-primary-inverted: #10131b;
+        --dsw-alias-state-error-primary: #ff8b91;
+        --dsw-alias-state-success-primary: #6ed9b4;
+        --dsw-specific-sidebar-fill: #171a20;
+        --dsw-elevation-prominent: 0 12px 32px rgba(0, 0, 0, 0.5);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--dsw-alias-bg-base);
+      color: var(--dsw-alias-label-primary);
+    }
+    .sidebar {
+      width: 280px;
+      min-height: 100vh;
+      padding: 6px 8px;
+      background: var(--dsw-specific-sidebar-fill);
+      border-right: 1px solid var(--dsw-alias-border-l1);
+    }
+    .logoRow {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      height: 60px;
+      padding: 8px 0 8px 8px;
+      overflow: hidden;
+    }
+    .brand {
+      flex: 1;
+      min-width: 0;
+      display: inline-flex;
+      align-items: center;
+      overflow: hidden;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+    }
+    .brandIdentity {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 24px;
+      min-width: 0;
+    }
+    .brandMark {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      color: var(--dsw-alias-label-primary);
+    }
+    .brandName {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      height: 24px;
+    }
+    .toggle {
+      flex: none;
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: var(--dsw-radius-sm);
+      background: transparent;
+      color: var(--dsw-alias-label-secondary);
+    }
+    .newSession {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      height: 38px;
+      margin-top: 2px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: var(--dsw-radius-md);
+      background: transparent;
+      color: var(--dsw-alias-label-primary);
+      font: inherit;
+      font-size: 14px;
+      text-align: left;
+    }
+    .content {
+      margin-left: 280px;
+      padding: 48px;
+      max-width: 700px;
+      color: var(--dsw-alias-label-secondary);
+    }
+    .content h1 { color: var(--dsw-alias-label-primary); font-size: 24px; }
+    @media (max-width: 480px) {
+      .content { margin-left: 0; padding: 16px; }
+    }
+  </style>
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js"></script>
+</head>
+<body>
+  <aside class="sidebar" aria-label="Harness sidebar">
+    <div class="logoRow" data-window-drag>
+      <span class="brand">
+        <span class="brandIdentity" aria-hidden="true">
+          <span class="brandMark" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4 14c3-6 7-8 10-6 1.5.9 1.5 2.3.2 3-1.2.7-2.2-.2-1.9-1.4C13.1 6.5 17 6.5 20 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <path d="M4 14c2 3 6 5 10 3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span class="brandName">
+            <span data-slot="sidebar.brand.name" style="display: contents" id="brand-name"></span>
+          </span>
+        </span>
+      </span>
+    </div>
+    <button type="button" class="newSession">New session</button>
+  </aside>
+  <main class="content">
+    <h1>Harness content</h1>
+    <p>This page mounts the real client bundle with host-like theme tokens for behavior checks.</p>
+    <button type="button" id="outside">Outside control</button>
+  </main>
+  <script>
+    (async () => {
+      const search = new URLSearchParams(location.search)
+      if (search.get('platform') === 'web') {
+        document.documentElement.removeAttribute('data-platform')
+        const brandSpan = document.querySelector('.brand')
+        const brandButton = document.createElement('button')
+        brandButton.type = 'button'
+        brandButton.className = brandSpan.className
+        brandButton.setAttribute('aria-label', 'New session')
+        while (brandSpan.firstChild !== null) brandButton.appendChild(brandSpan.firstChild)
+        brandSpan.replaceWith(brandButton)
+      }
+      window.__fakeDesktop = { acquireCalls: 0, releaseCalls: 0, loadedUrls: [], elements: [] }
+      if (search.get('desktop') === '1') {
+        let leaseSequence = 0
+        window.dshDesktop = {
+          protocolVersion: 1,
+          browser: {
+            async acquire(workspace) {
+              window.__fakeDesktop.acquireCalls += 1
+              window.__fakeDesktop.workspace = workspace
+              return { lease: 'fake-lease-' + (++leaseSequence), partition: 'fake-partition' }
+            },
+            async release(lease) {
+              window.__fakeDesktop.releaseCalls += 1
+              window.__fakeDesktop.releasedLease = lease
+            },
+            onOpenRequested() { return () => {} },
+          },
+        }
+        if (search.get('desktopFail') === '1') {
+          window.dshDesktop.browser.acquire = async () => {
+            window.__fakeDesktop.acquireCalls += 1
+            throw new Error('mock webview reservation failed')
+          }
+        }
+        const create = document.createElement.bind(document)
+        document.createElement = (tag, options) => {
+          const element = create(tag, options)
+          if (String(tag).toLowerCase() !== 'webview') return element
+          window.__fakeDesktop.elements.push(element)
+          element.loadURL = async target => {
+            window.__fakeDesktop.loadedUrls.push(target)
+          }
+          const observer = new MutationObserver(() => {
+            if (!document.contains(element)) return
+            observer.disconnect()
+            window.setTimeout(() => { element.dispatchEvent(new Event('dom-ready')) }, 20)
+          })
+          observer.observe(document.body, { childList: true, subtree: true })
+          return element
+        }
+      }
+      window.__brandClicks = 0
+      document.querySelector('.sidebar').addEventListener('click', event => {
+        if (event.target instanceof Element && event.target.closest('.brand') !== null) window.__brandClicks += 1
+      })
+      const waitFor = (name, timeout = 10000) => new Promise((resolve, reject) => {
+        const started = Date.now()
+        const timer = setInterval(() => {
+          if (window[name] !== undefined) {
+            clearInterval(timer)
+            resolve(window[name])
+          } else if (Date.now() - started > timeout) {
+            clearInterval(timer)
+            reject(new Error('Timed out waiting for ' + name))
+          }
+        }, 20)
+      })
+
+      let registration
+      window.__ModuleLoader__ = {
+        load(def) { registration = def },
+      }
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script')
+        script.src = '../src/client.js'
+        script.onload = resolve
+        script.onerror = () => reject(new Error('client bundle failed to load'))
+        document.head.append(script)
+      })
+      if (!registration || registration.id !== 'dsh-plugin-system-switcher') {
+        throw new Error('client bundle did not register its module id')
+      }
+      const plugin = registration.factory(specifier => {
+        if (specifier === 'react') return window.React
+        throw new Error('unexpected browser import: ' + specifier)
+      })
+      let Component
+      const ctx = {
+        effect(run) { return run() },
+        locale: { register() { return () => {} } },
+        slots: {
+          inject(_key, callback) { callback() },
+          register(_options, component) { Component = component; return () => {} },
+        },
+      }
+      plugin.apply(ctx)
+      if (!Component) throw new Error('sidebar.brand.name component was not registered')
+      const dictionary = plugin.__test.EN
+      const t = (key, params) => dictionary[key].replace(/\{(\w+)\}/g, (match, name) =>
+        params && name in params ? String(params[name]) : match)
+      const Portal = ({ children }) => window.ReactDOM.createPortal(children, document.body)
+      const component = React.createElement(Component, {
+        t,
+        useDocumentPortal: () => Portal,
+        useMediaQuery: () => () => false,
+      })
+      window.__harness = { Component, plugin, t, element: component }
+      const root = ReactDOM.createRoot(document.getElementById('brand-name'))
+      root.render(component)
+      window.__harness.root = root
+      window.__harnessReady = true
+    })().catch(error => {
+      window.__harnessError = String(error && error.stack || error)
+      const failure = document.createElement('pre')
+      failure.id = 'harness-error'
+      failure.textContent = window.__harnessError
+      document.body.prepend(failure)
+    })
+  </script>
+</body>
+</html>

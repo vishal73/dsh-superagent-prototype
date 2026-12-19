@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DSH system switcher",
+    "description": "Switch between Local and Windows DSH systems from a dropdown at the right end of the sidebar title. The dropdown matches the sidebar width and overlaps it, and a system URL can be edited in the menu. In DSH Desktop the selected system opens inside the app window with a Back to Local bar; in a browser it replaces the current page in the same tab. The system list is saved in this browser's local storage."
+  }
+}
