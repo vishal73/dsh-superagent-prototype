@@ -1,0 +1,5 @@
+# Pinned workspaces: a browser-side bundle that pins workspaces to the top of
+# the workspace list and adds a Pinned workspaces panel entry to the sidebar.
+- insert:
+    - id: workspace-pins
+      name: dsh-plugin-pinned-workspaces

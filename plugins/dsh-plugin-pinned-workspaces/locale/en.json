@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Pinned workspaces",
+    "description": "Adds Pin workspace and Unpin workspace to each workspace's three-dot actions menu in the sidebar. Pinned workspaces stay at the top of the workspace list and are listed under the Pinned workspaces sidebar entry for quick access. Pin state is kept in this browser. In Workspace tree view, a pinned child workspace keeps its nested placement under its parent."
+  }
+}

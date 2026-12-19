@@ -1,0 +1,17 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="pinned-workspaces-bar" x1="5.5" y1="9" x2="25.5" y2="16" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#86B8F5" />
+      <stop offset="1" stop-color="#5269E1" />
+    </linearGradient>
+    <linearGradient id="pinned-workspaces-marker" x1="22" y1="5.5" x2="32.5" y2="20.5" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#41E1AC" />
+      <stop offset="1" stop-color="#159A99" />
+    </linearGradient>
+  </defs>
+  <rect x="7" y="23" width="22" height="5.5" rx="2.75" fill="#5269E1" fill-opacity="0.34" />
+  <rect x="5.5" y="16.5" width="25" height="6" rx="3" fill="#86B8F5" fill-opacity="0.72" />
+  <rect x="5.5" y="9" width="19" height="7" rx="3" fill="url(#pinned-workspaces-bar)" />
+  <path d="M27.5 5.2c-3.35 0-6.05 2.65-6.05 5.95 0 4.15 4.35 7.1 6.05 9.65 1.7-2.55 6.05-5.5 6.05-9.65 0-3.3-2.7-5.95-6.05-5.95Z" fill="url(#pinned-workspaces-marker)" />
+  <circle cx="27.5" cy="11.15" r="2.05" fill="#F7FAFF" />
+</svg>
