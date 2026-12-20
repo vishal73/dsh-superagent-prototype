@@ -18,7 +18,12 @@ stack can be rebuilt from this repository if the host or its files are lost.
 | CPU | 12th Gen Intel Core i7-12700F, 12 cores / 20 logical processors |
 | GPU | NVIDIA GeForce RTX 3070, 8192 MiB, driver 610.88 (sm_86) |
 | Memory | 79.8 GiB |
-| DSH provider | `local-strata`, base URL `http://127.0.0.1:18080/v1`, model id `qwen3.8-flash-next-iq3_s`, context window 131072, max output 8192, text input |
+| DSH registration | Windows `superagent` profile: provider `local-strata`, base URL `http://127.0.0.1:8080/v1`, model id `qwen3.8-flash-next-iq3_s`. Mac `desktop` profile: same provider name at `http://127.0.0.1:18080/v1`, model id `qwen3.8-flash-next`. Both use `api: openai-completions` and `apiKeyEnv: LOCAL_STRATA_API_KEY`; the server ignores the key, but DSH needs a placeholder value in the credentials file. Neither local-strata entry sets `contextWindow` or `maxTokens` today. |
+
+The Windows registration is the block in
+`C:\Users\visha\.dsh\profiles\superagent\cordis.patch.yml`; the Mac registration is
+in `~/.dsh/profiles/desktop/cordis.patch.yml`. The server's `/v1/models` reports
+`n_ctx: 131072` and `input_modalities: [text]`.
 
 The model is text only: the launch choices set `vision: off` and `mtp: off`, so
 the vision engine and an MTP draft are not loaded. The measurement notes and
