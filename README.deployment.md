@@ -174,6 +174,9 @@ ACL that limits `tcp:3082` to the phone.
   records it as the profile default like DSH's own model picker); a changed
   worker model applies to the workers created after it. Workers pass the same
   route to `subagent` as `provider`/`model`/`reasoning_effort`.
+  The local endpoint runs Qwen3.8-Flash-Next IQ3_S on the Windows host through
+  Strata. Its pinned versions and commits, model hashes, launch configuration and
+  supervision are recorded in [009 Windows Qwen3.8-Flash-Next (Strata)](docs/009-windows-qwen-strata.md).
 - **Windows specifics**: workers run as `vishal` without per-command approval;
   the host is headless (session 0). Codex GUI apps cannot open; the bundled CLI
   needs `--ignore-user-config` (the user config's `service_tier` is rejected by
@@ -536,3 +539,4 @@ list before calling the deploy good.
 - `docs/006-deployment.md` — operating, upgrades, troubleshooting.
 - `docs/007-architecture.md` — how the pieces fit.
 - `docs/008-cookbook.md` — adding a Source.
+- `docs/009-windows-qwen-strata.md` — the Windows local Qwen3.8-Flash-Next deployment: pinned versions, config and rebuild steps.

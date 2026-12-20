@@ -1,0 +1,16 @@
+{
+ "version": "0.1.55",
+ "source": "f-029-rel",
+ "commit": "99866a47a2b8",
+ "archs": [
+  75,
+  86,
+  89,
+  120
+ ],
+ "ptx": true,
+ "cuda": "13.0",
+ "vision": "gpu-cuda13",
+ "portable": true,
+ "vision_archs": "75;86;89;120"
+}

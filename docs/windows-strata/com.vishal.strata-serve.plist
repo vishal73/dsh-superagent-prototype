@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.vishal.strata-serve</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/ssh</string>
+    <string>-o</string><string>BatchMode=yes</string>
+    <string>-o</string><string>ServerAliveInterval=20</string>
+    <string>-i</string><string>/Users/vishal/.ssh/id_ed25519</string>
+    <string>vishal@100.105.105.124</string>
+    <string>powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\visha\strata\serve-strata.ps1 start</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>StandardOutPath</key><string>/Users/vishal/.dsh/strata/serve.out</string>
+  <key>StandardErrorPath</key><string>/Users/vishal/.dsh/strata/serve.err</string>
+</dict>
+</plist>
