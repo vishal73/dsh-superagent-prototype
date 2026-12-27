@@ -375,6 +375,8 @@ window.__ModuleLoader__.load({
 					document.body));
 		}
 
+		const EMPTY_NODES = Object.freeze([]);
+
 		/**
 		 * Replaces the shipped `activity` dock pill in place: turn and step
 		 * counts plus prompt-processing and token-generation speed, with the
@@ -382,11 +384,17 @@ window.__ModuleLoader__.load({
 		 */
 		const PromptSpeedPill = React.memo(function PromptSpeedPill({ useChat, useProjection, usePerformanceUsage, t }) {
 			const mode = usePerformanceUsage((value) => value);
-			const settledNodes = useChat((snapshot) => snapshot.legacy.nodes);
+			const settledNodes = typeof useChat === "function"
+				? useChat((snapshot) => (Array.isArray(snapshot?.legacy?.nodes) ? snapshot.legacy.nodes : EMPTY_NODES))
+				: EMPTY_NODES;
 			const projected = useProjection("sessionStats");
-			const windowStats = React.useMemo(() => deriveStats(settledNodes), [settledNodes]);
+			const windowStats = React.useMemo(
+				() => (projected === undefined || projected === null ? deriveStats(settledNodes) : null),
+				[projected, settledNodes],
+			);
 			const stats = projected ?? windowStats;
 			const usage = useProjection("tokenUsage");
+			if (stats === null || stats === undefined) return null;
 			const promptTps = promptTokensPerSecond(stats, usage, projected);
 			const promptSpeed = promptTps === null
 				? null

@@ -85,3 +85,57 @@ it('registers the replacement activity entry in the composer dock', () => {
   expect(entries).toHaveLength(1)
   expect(entries[0]?.options).toMatchObject({ name: 'conversation.composer.dock', id: 'activity', order: 0, priority: -1 })
 })
+
+it('renders prompt and decode speeds when ChatSnapshot omits legacy (DSH 0.4.x)', () => {
+  const plugin = loadPlugin()
+  let Component: ((props: Record<string, unknown>) => unknown) | undefined
+  const ctx = {
+    effect: (effect: () => unknown): unknown => effect(),
+    locale: { register: (): void => {}, bind: () => (key: string) => key },
+    slots: {
+      inject: (_name: string, register: () => void): void => register(),
+      register: (_options: Record<string, unknown>, component: (props: Record<string, unknown>) => unknown): (() => void) => {
+        Component = component
+        return () => {}
+      },
+    },
+    configForms: undefined,
+  }
+  plugin.apply(ctx)
+  expect(Component).toBeTypeOf('function')
+
+  const modernChatSnapshot = { order: [], nodes: { values: () => [] }, locations: {}, navigation: {}, timeline: {} }
+  const t = (key: string, params?: Record<string, unknown>): string => {
+    const dict: Record<string, string> = {
+      'stats.counts': '{turns} turns {steps} steps',
+      'stats.promptSpeed': 'Prompt {tps} tok/s',
+      'message.tokensPerSecond': '{tps} tok/s',
+      'stats.dialog.title': 'Session statistics',
+      'stats.dialog.llmTime': 'LLM time',
+      'stats.dialog.toolTime': 'Tool time',
+      'stats.dialog.ttft': 'Avg time to first token (TTFT)',
+      'stats.dialog.promptSpeed': 'Prompt processing speed (new tokens)',
+      'stats.dialog.speed': 'Tokens per second (TPS)',
+      'duration.compactSeconds': '{seconds}s',
+      'duration.compactMinutes': '{minutes}m{seconds}s',
+    }
+    return (dict[key] ?? key).replace(/\{(\w+)\}/g, (_m, k) => String(params?.[k] ?? ''))
+  }
+  const rendered = Component!({
+    useChat: (selector: (s: unknown) => unknown) => selector(modernChatSnapshot),
+    useProjection: (key: string) => {
+      if (key === 'sessionStats') {
+        return { turns: 2, steps: 3, llmMs: 5_000, toolMs: 1_000, ttftMs: 2_000, ttftSteps: 1, decodeMs: 2_000, decodeTokens: 200 }
+      }
+      if (key === 'tokenUsage') return usage
+      return undefined
+    },
+    usePerformanceUsage: (selector: (m: string) => string) => selector('detailed'),
+    t,
+  }) as { args: unknown[] }
+
+  expect(rendered).not.toBeNull()
+  const props = rendered.args[1] as { text?: string; stat?: string }
+  expect(props.stat).toBe('activity')
+  expect(props.text).toBe('2 turns 3 steps · Prompt 600 tok/s · 100 tok/s')
+})
