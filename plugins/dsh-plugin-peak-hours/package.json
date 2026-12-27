@@ -24,7 +24,7 @@
     "dsh-plugin"
   ],
   "engines": {
-    "dsh": "^0.2.3-alpha.4"
+    "dsh": ">=0.2.3-alpha.4 <1.0.0"
   },
   "dsh": {
     "bundle": {

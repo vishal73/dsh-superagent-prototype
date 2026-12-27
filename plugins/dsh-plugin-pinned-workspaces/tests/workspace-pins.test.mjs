@@ -616,7 +616,7 @@ test('manifest, patch, locale JSON, and icon resource are valid and complete', a
   const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
   assert.equal(manifest.name, definition.id)
   assert.equal(manifest.name, 'dsh-plugin-pinned-workspaces')
-  assert.equal(manifest.engines.dsh, '^0.2.3-alpha.4')
+  assert.equal(manifest.engines.dsh, '>=0.2.3-alpha.4 <1.0.0')
   assert.equal(manifest.private, true)
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(manifest.dsh.client.platform, 'web')

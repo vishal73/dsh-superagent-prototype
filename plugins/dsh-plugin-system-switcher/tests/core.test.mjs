@@ -173,3 +173,205 @@ test('the requested chevron path is present and the client imports no Harness pr
   assert.equal(clientSource.includes('Add system'), false)
   assert.equal(clientSource.includes('Remove system'), false)
 })
+
+test('loadPrefs defaults keepLoaded to true and persistPrefs round-trips changes safely', () => {
+  const storage = memoryStorage()
+  const { api } = loadPlugin({ storage })
+  assert.deepEqual(plain(api.loadPrefs()), { keepLoaded: true })
+
+  assert.equal(api.persistPrefs({ keepLoaded: false }), true)
+  assert.deepEqual(plain(api.loadPrefs()), { keepLoaded: false })
+
+  storage.setItem(api.PREFS_KEY, '{bad json')
+  assert.deepEqual(plain(api.loadPrefs()), { keepLoaded: true })
+
+  storage.setItem(api.PREFS_KEY, JSON.stringify({ version: 2, keepLoaded: false }))
+  assert.deepEqual(plain(api.loadPrefs()), { keepLoaded: true })
+
+  storage.setItem = () => { throw new Error('quota') }
+  assert.equal(api.persistPrefs({ keepLoaded: false }), false)
+})
+
+test('switcher store pre-warms remotes, switches instantaneously when ready, and keeps cache on returnToLocal', () => {
+  const storage = memoryStorage()
+  const { api } = loadPlugin({ storage })
+  const store = api.createSwitcherStore()
+  let notifications = 0
+  const unsub = store.subscribe(() => { notifications += 1 })
+
+  // Pre-warm mounts Windows in loading state while Local remains active.
+  store.warmAll()
+  let snap = store.getSnapshot()
+  assert.equal(snap.activeId, 'local')
+  assert.equal(snap.entries.windows.mounted, true)
+  assert.equal(snap.entries.windows.status, 'loading')
+  assert.equal(snap.entries.windows.reloadNonce, 0)
+
+  // Once the background webview finishes loading, selecting it switches instantaneously without reload.
+  store.setEntryStatus('windows', { status: 'ready', loadedAt: 12345 })
+  const result = store.selectSystem(snap.systems[0])
+  assert.equal(result, 'remote')
+  snap = store.getSnapshot()
+  assert.equal(snap.activeId, 'windows')
+  assert.equal(snap.entries.windows.mounted, true)
+  assert.equal(snap.entries.windows.status, 'ready')
+  assert.equal(snap.entries.windows.reloadNonce, 0)
+
+  // Returning to Local keeps Windows mounted & ready when keepLoaded is true.
+  store.returnToLocal()
+  snap = store.getSnapshot()
+  assert.equal(snap.activeId, 'local')
+  assert.equal(snap.entries.windows.mounted, true)
+  assert.equal(snap.entries.windows.status, 'ready')
+
+  // Selecting again while ready still avoids reload.
+  store.selectSystem(snap.systems[0])
+  snap = store.getSnapshot()
+  assert.equal(snap.activeId, 'windows')
+  assert.equal(snap.entries.windows.reloadNonce, 0)
+
+  assert.ok(notifications > 0)
+  unsub()
+})
+
+test('switcher store skips pre-warming current origin and retries errored systems on select or online', () => {
+  const storage = memoryStorage()
+  const { api } = loadPlugin({ storage, href: 'https://vishal.taile57eb7.ts.net:3082/' })
+  const sameHostStore = api.createSwitcherStore()
+  sameHostStore.warmAll()
+  assert.equal(sameHostStore.getSnapshot().entries.windows.mounted, false)
+
+  const { api: localApi } = loadPlugin({ storage: memoryStorage(), href: 'http://127.0.0.1:52576/' })
+  const store = localApi.createSwitcherStore()
+  store.warmAll()
+  store.setEntryStatus('windows', { status: 'error', error: 'ERR_CONNECTION_REFUSED' })
+  assert.equal(store.getSnapshot().entries.windows.status, 'error')
+
+  // Network recovery retries failed mounted entries in background.
+  store.retryFailed()
+  let snap = store.getSnapshot()
+  assert.equal(snap.entries.windows.status, 'loading')
+  assert.equal(snap.entries.windows.reloadNonce, 1)
+
+  // Selecting an errored system triggers an immediate retry as well.
+  store.setEntryStatus('windows', { status: 'error', error: 'timeout' })
+  store.selectSystem(snap.systems[0])
+  snap = store.getSnapshot()
+  assert.equal(snap.activeId, 'windows')
+  assert.equal(snap.entries.windows.status, 'loading')
+  assert.equal(snap.entries.windows.reloadNonce, 2)
+})
+
+test('disabling keepLoaded unloads background remotes while preserving active view until returning to Local', () => {
+  const storage = memoryStorage()
+  storage.setItem('dsh-plugin-system-switcher:v1', JSON.stringify({
+    version: 1,
+    systems: [
+      { id: 'windows', name: 'Windows', url: 'https://win.example:3082/' },
+      { id: 'linux', name: 'Linux', url: 'https://linux.example:3082/' },
+    ],
+  }))
+  const { api } = loadPlugin({ storage })
+  const store = api.createSwitcherStore()
+
+  store.warmAll()
+  store.setEntryStatus('windows', { status: 'ready', loadedAt: 1 })
+  store.setEntryStatus('linux', { status: 'ready', loadedAt: 2 })
+  store.selectSystem(store.getSnapshot().systems[0])
+
+  // Turning off keepLoaded unloads inactive Linux immediately, keeps active Windows mounted.
+  store.setKeepLoaded(false)
+  let snap = store.getSnapshot()
+  assert.equal(snap.keepLoaded, false)
+  assert.equal(snap.activeId, 'windows')
+  assert.equal(snap.entries.windows.mounted, true)
+  assert.equal(snap.entries.linux.mounted, false)
+  assert.equal(snap.entries.linux.status, 'idle')
+
+  // warmAll does nothing when keepLoaded is false.
+  store.warmAll()
+  assert.equal(store.getSnapshot().entries.linux.mounted, false)
+
+  // Returning to Local now unloads Windows as well.
+  store.returnToLocal()
+  snap = store.getSnapshot()
+  assert.equal(snap.activeId, 'local')
+  assert.equal(snap.entries.windows.mounted, false)
+  assert.equal(snap.entries.windows.status, 'idle')
+})
+
+test('reloadSystem, unloadSystem, syncSystems, and overlay host ref-counting behave predictably', () => {
+  const storage = memoryStorage()
+  const { api } = loadPlugin({ storage })
+  const store = api.createSwitcherStore()
+
+  store.warmAll()
+  store.setEntryStatus('windows', { status: 'ready', loadedAt: 100 })
+  store.selectSystem(store.getSnapshot().systems[0])
+
+  // Explicit reload keeps mounted and bumps reloadNonce.
+  store.reloadSystem('windows')
+  let snap = store.getSnapshot()
+  assert.equal(snap.entries.windows.mounted, true)
+  assert.equal(snap.entries.windows.status, 'loading')
+  assert.equal(snap.entries.windows.reloadNonce, 1)
+
+  // Editing URL invalidates cached entry and triggers reload; editing only name preserves state.
+  store.setEntryStatus('windows', { status: 'ready', loadedAt: 200 })
+  store.syncSystems([{ id: 'windows', name: 'Windows Box', url: api.WINDOWS_URL }])
+  snap = store.getSnapshot()
+  assert.equal(snap.entries.windows.status, 'ready')
+  assert.equal(snap.entries.windows.reloadNonce, 1)
+
+  store.syncSystems([{ id: 'windows', name: 'Windows Box', url: 'https://win-new.example:3082/' }])
+  snap = store.getSnapshot()
+  assert.equal(snap.entries.windows.url, 'https://win-new.example:3082/')
+  assert.equal(snap.entries.windows.status, 'loading')
+  assert.equal(snap.entries.windows.reloadNonce, 2)
+
+  // Unloading active remote returns cleanly to Local and resets entry.
+  store.unloadSystem('windows')
+  snap = store.getSnapshot()
+  assert.equal(snap.activeId, 'local')
+  assert.equal(snap.entries.windows.mounted, false)
+  assert.equal(snap.entries.windows.status, 'idle')
+
+  // Overlay host mounting tracks reference count safely.
+  assert.equal(store.getSnapshot().overlayHosts, 0)
+  const release = store.mountOverlayHost()
+  assert.equal(store.getSnapshot().overlayHosts, 1)
+  release()
+  assert.equal(store.getSnapshot().overlayHosts, 0)
+})
+
+test('plugin apply registers locale, keep-alive overlay, and brand switcher slots without a bottom bar', () => {
+  const { plugin, api } = loadPlugin()
+  const localeRegistrations = []
+  const registeredSlots = []
+  const ctx = {
+    effect(run) { return run() },
+    locale: {
+      register(ns, lang, dict) {
+        localeRegistrations.push({ ns, lang, count: Object.keys(dict).length })
+        return () => {}
+      },
+    },
+    slots: {
+      inject(name, callback) { callback() },
+      register(options, component) {
+        registeredSlots.push({ options, component })
+        return () => {}
+      },
+    },
+  }
+  plugin.apply(ctx)
+  assert.equal(localeRegistrations.length, 1)
+  assert.equal(localeRegistrations[0].ns, 'systemSwitcher')
+  assert.equal(localeRegistrations[0].lang, 'en')
+  assert.deepEqual(
+    registeredSlots.map(entry => entry.options.name),
+    ['shell.overlay', 'sidebar.brand.name'],
+  )
+  assert.equal(registeredSlots[0].component, api.SystemSwitcherOverlay)
+  assert.equal(registeredSlots[1].component, api.SystemSwitcher)
+})

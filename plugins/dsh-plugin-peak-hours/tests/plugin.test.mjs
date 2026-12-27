@@ -230,7 +230,7 @@ test('indicator glyph matches the requested Heroicons chevron double up', () => 
 
 test('manifest, patch, metadata, and icon satisfy the local bundle contract', async () => {
   assert.equal(pkg.name, 'dsh-plugin-peak-hours')
-  assert.equal(pkg.engines.dsh, '^0.2.3-alpha.4')
+  assert.equal(pkg.engines.dsh, '>=0.2.3-alpha.4 <1.0.0')
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(pkg.dsh.client.platform, 'web')
   assert.equal(pkg.dsh.client.immediately, true)
