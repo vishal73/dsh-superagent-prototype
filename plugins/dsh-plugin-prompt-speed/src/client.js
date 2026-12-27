@@ -48,6 +48,7 @@ window.__ModuleLoader__.load({
 			"stats.dialog.toolTime": "Tool time",
 			"stats.dialog.ttft": "Avg time to first token (TTFT)",
 			"stats.dialog.promptSpeed": "Prompt processing speed (new tokens)",
+			"stats.dialog.lastPromptSpeed": "Latest step prompt speed",
 			"stats.dialog.speed": "Tokens per second (TPS)",
 			"message.tokensPerSecond": "{tps} tok/s",
 			"duration.compactSeconds": "{seconds}s",
@@ -197,6 +198,37 @@ window.__ModuleLoader__.load({
 			}
 			if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens <= 0) return null;
 			return tokens / (stats.ttftMs / 1e3);
+		}
+
+		function rateOf(tokens, ms) {
+			if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens <= 0) return null;
+			if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) return null;
+			return tokens / (ms / 1e3);
+		}
+
+		/**
+		 * Prefer the host `promptSpeed` projection, which pairs each step's
+		 * newly processed prompt tokens (`inputTokens + cacheWriteTokens`,
+		 * excluding `cacheReadTokens`) with that step's own TTFT while
+		 * excluding cancelled/usage-less steps, retried attempts, and tiny
+		 * cached turns when substantial prefill steps exist.
+		 */
+		function resolvePromptSpeed(promptSpeed, stats, usage, projected) {
+			if (promptSpeed !== undefined && promptSpeed !== null && typeof promptSpeed === "object") {
+				const sessionTps = (promptSpeed.substantialSteps > 0 ? rateOf(promptSpeed.substantialTokens, promptSpeed.substantialTtftMs) : null)
+					?? (promptSpeed.matchedSteps > 0 ? rateOf(promptSpeed.matchedTokens, promptSpeed.matchedTtftMs) : null)
+					?? (promptSpeed.retriedSteps > 0 ? rateOf(promptSpeed.retriedTokens, promptSpeed.retriedTtftMs) : null);
+				const lastSubstantialTps = rateOf(promptSpeed.lastSubstantialTokens, promptSpeed.lastSubstantialTtftMs);
+				const lastTps = lastSubstantialTps ?? rateOf(promptSpeed.lastTokens, promptSpeed.lastTtftMs);
+				return {
+					tps: sessionTps,
+					lastTps,
+				};
+			}
+			return {
+				tps: promptTokensPerSecond(stats, usage, projected),
+				lastTps: null,
+			};
 		}
 
 		const MEASURE_STYLE = { visibility: "hidden", left: 0, top: 0 };
@@ -388,6 +420,7 @@ window.__ModuleLoader__.load({
 				? useChat((snapshot) => (Array.isArray(snapshot?.legacy?.nodes) ? snapshot.legacy.nodes : EMPTY_NODES))
 				: EMPTY_NODES;
 			const projected = useProjection("sessionStats");
+			const promptSpeedProjection = useProjection("promptSpeed");
 			const windowStats = React.useMemo(
 				() => (projected === undefined || projected === null ? deriveStats(settledNodes) : null),
 				[projected, settledNodes],
@@ -395,7 +428,12 @@ window.__ModuleLoader__.load({
 			const stats = projected ?? windowStats;
 			const usage = useProjection("tokenUsage");
 			if (stats === null || stats === undefined) return null;
-			const promptTps = promptTokensPerSecond(stats, usage, projected);
+			const { tps: promptTps, lastTps: lastPromptTps } = resolvePromptSpeed(
+				promptSpeedProjection,
+				stats,
+				usage,
+				projected,
+			);
 			const promptSpeed = promptTps === null
 				? null
 				: t("stats.promptSpeed", { tps: formatPromptTokensPerSecond(promptTps) });
@@ -424,6 +462,10 @@ window.__ModuleLoader__.load({
 			if (promptTps !== null) {
 				rows.push(row(t("stats.dialog.promptSpeed"),
 					t("message.tokensPerSecond", { tps: formatPromptTokensPerSecond(promptTps) }), "prompt"));
+			}
+			if (lastPromptTps !== null) {
+				rows.push(row(t("stats.dialog.lastPromptSpeed"),
+					t("message.tokensPerSecond", { tps: formatPromptTokensPerSecond(lastPromptTps) }), "last-prompt"));
 			}
 			if (outputSpeed !== null) rows.push(row(t("stats.dialog.speed"), outputSpeed, "speed"));
 			if (rows.length === 0) return React.createElement(PlainPill, content);
@@ -497,6 +539,7 @@ window.__ModuleLoader__.load({
 		exports.__test = {
 			newlyProcessedInputTokens,
 			promptTokensPerSecond,
+			resolvePromptSpeed,
 			formatPromptTokensPerSecond,
 			formatTokensPerSecond,
 			deriveStats,
